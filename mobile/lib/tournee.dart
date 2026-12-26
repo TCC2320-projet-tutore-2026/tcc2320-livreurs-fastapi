@@ -9,6 +9,7 @@ import 'attente.dart';
 import 'coffre.dart';
 import 'compte.dart';
 import 'guidage.dart';
+import 'historique.dart';
 
 enum StatutLivraison {
   aLivrer('A_LIVRER'),
@@ -305,8 +306,13 @@ class Tournee {
 
 @immutable
 class Totaux {
-  const Totaux({required this.colisLivres, required this.distanceKm});
+  const Totaux({
+    required this.tournees,
+    required this.colisLivres,
+    required this.distanceKm,
+  });
 
+  final int tournees;
   final int colisLivres;
   final double distanceKm;
 }
@@ -595,18 +601,28 @@ class Tournees extends ChangeNotifier {
     }
   }
 
-  Future<void> chargerTotaux() async {
+  Future<void> chargerTotaux() => lirePassees();
+
+  /// Une page de tournées terminées, de la plus récente à la plus ancienne. Les
+  /// totaux, qui portent sur toutes, arrivent avec chaque page (EF8.2).
+  Future<List<TourneePassee>> lirePassees({int page = 1}) async {
     final session = _session;
-    if (await api.envoyer('GET', '/tournees')
-        case {
-          'totalLivres': final int colis,
-          'distanceTotaleKm': final num distance,
-        }
-        when session == _session) {
-      _totaux = Totaux(colisLivres: colis, distanceKm: distance.toDouble());
+    final recu =
+        (await api.envoyer('GET', '/tournees', recherche: {'page': '$page'}))!
+            as Map<String, Object?>;
+    if (session == _session) {
+      _totaux = Totaux(
+        tournees: recu['nombreTournees']! as int,
+        colisLivres: recu['totalLivres']! as int,
+        distanceKm: (recu['distanceTotaleKm']! as num).toDouble(),
+      );
       notifyListeners();
     }
+    return [...(recu['tournees']! as List<Object?>).map(TourneePassee.lire)];
   }
+
+  Future<Tournee> lirePassee(String id) async =>
+      Tournee.lire(await api.envoyer('GET', '/tournees/$id'));
 
   /// La tournée s'ouvre avec son premier colis : aucune ne reste vide.
   Future<void> ajouter({

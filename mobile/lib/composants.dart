@@ -18,6 +18,51 @@ class Panneau extends StatelessWidget {
   );
 }
 
+/// Deux ou trois chiffres importants, sur fond vert.
+class PanneauChiffres extends StatelessWidget {
+  const PanneauChiffres(this.chiffres, {super.key, this.grand = false});
+
+  /// La valeur, puis ce qu'elle compte.
+  final List<(String, String)> chiffres;
+  final bool grand;
+
+  @override
+  Widget build(BuildContext context) {
+    final textes = Theme.of(context).textTheme;
+    final style = grand ? textes.displaySmall : textes.headlineMedium;
+    return Panneau(
+      couleur: Couleurs.vert,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 14,
+        children: [
+          for (final (valeur, nom) in chiffres)
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FittedBox(
+                    child: Text(
+                      valeur,
+                      style: style?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    nom,
+                    style: textes.bodyMedium?.copyWith(color: Colors.white),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class BoutonRond extends StatelessWidget {
   const BoutonRond({
     super.key,
@@ -103,6 +148,37 @@ String distance(double km) =>
 /// « 650 m », « 6,8 km » : à moins d'un kilomètre, on compte en mètres.
 String distanceProche(double metres) =>
     metres < 995 ? '${(metres / 10).round() * 10} m' : distance(metres / 1000);
+
+const _jours = [
+  'Lundi',
+  'Mardi',
+  'Mercredi',
+  'Jeudi',
+  'Vendredi',
+  'Samedi',
+  'Dimanche',
+];
+const _mois = [
+  'janvier',
+  'février',
+  'mars',
+  'avril',
+  'mai',
+  'juin',
+  'juillet',
+  'août',
+  'septembre',
+  'octobre',
+  'novembre',
+  'décembre',
+];
+
+/// « Samedi 26 décembre », avec l'année si ce n'est pas celle en cours.
+String jour(DateTime date, {DateTime? maintenant}) {
+  final annee = (maintenant ?? DateTime.now()).year;
+  return '${_jours[date.weekday - 1]} ${date.day == 1 ? '1er' : date.day} '
+      '${_mois[date.month - 1]}${date.year == annee ? '' : ' ${date.year}'}';
+}
 
 /// « 11 h 42 ».
 String heure(DateTime moment) =>

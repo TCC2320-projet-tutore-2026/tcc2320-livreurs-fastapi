@@ -6,6 +6,7 @@ import '../composants.dart';
 import '../theme.dart';
 import '../tournee.dart';
 import 'ajouter_colis.dart';
+import 'historique.dart';
 import 'ma_tournee.dart';
 import 'navigation.dart';
 import 'profil.dart';
@@ -99,6 +100,8 @@ class _EcranAccueilState extends State<EcranAccueil> {
                   ],
                 ),
               ],
+              const SizedBox(height: 14),
+              const _LienHistorique(),
               if (!profil.consentementGps) ...[
                 const SizedBox(height: 14),
                 Panneau(
@@ -283,6 +286,43 @@ class _Avancement extends StatelessWidget {
       ],
     );
   }
+}
+
+class _LienHistorique extends StatelessWidget {
+  const _LienHistorique();
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(24),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => ouvrir(context, const EcranHistorique()),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 16, 12),
+          child: Row(
+            spacing: 14,
+            children: [
+              const CircleAvatar(
+                radius: 23,
+                backgroundColor: Couleurs.vertPale,
+                child: Icon(Icons.history, color: Couleurs.vert),
+              ),
+              Expanded(
+                child: Text(
+                  'Historique',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              const Icon(Icons.chevron_right, color: Couleurs.discret),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _Total extends StatelessWidget {

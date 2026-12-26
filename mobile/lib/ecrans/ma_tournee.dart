@@ -199,7 +199,13 @@ class _EcranMaTourneeState extends State<EcranMaTournee> {
                       action: null,
                     ), alerte: false)
                   else if (tournee?.itineraire case final itineraire?)
-                    _Resume(itineraire),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 14),
+                      child: PanneauChiffres([
+                        (duree(itineraire.dureeMin), 'arrêts compris'),
+                        (distance(itineraire.distanceKm), 'à parcourir'),
+                      ]),
+                    ),
                   const _BoutonAjouter(),
                   const SizedBox(height: 14),
                   if (points.isEmpty)
@@ -321,48 +327,6 @@ class _BoutonCalcul extends StatelessWidget {
                 ],
               ),
             ),
-    );
-  }
-}
-
-/// Durée et distance de la tournée calculée.
-class _Resume extends StatelessWidget {
-  const _Resume(this.itineraire);
-
-  final Itineraire itineraire;
-
-  @override
-  Widget build(BuildContext context) {
-    final textes = Theme.of(context).textTheme;
-    Widget chiffre(String valeur, String nom) => Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          FittedBox(
-            child: Text(
-              valeur,
-              style: textes.headlineMedium?.copyWith(
-                color: Colors.white,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          Text(nom, style: textes.bodyMedium?.copyWith(color: Colors.white)),
-        ],
-      ),
-    );
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: Panneau(
-        couleur: Couleurs.vert,
-        child: Row(
-          spacing: 14,
-          children: [
-            chiffre(duree(itineraire.dureeMin), 'arrêts compris'),
-            chiffre(distance(itineraire.distanceKm), 'à parcourir'),
-          ],
-        ),
-      ),
     );
   }
 }

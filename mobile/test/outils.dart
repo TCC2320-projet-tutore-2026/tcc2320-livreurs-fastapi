@@ -78,6 +78,9 @@ class FauxServeur {
   /// Erreur rendue quand le livreur touche la carte.
   (int, String, String)? refusRue;
 
+  /// Les tournées terminées, de la plus récente à la plus ancienne.
+  final passees = <Map<String, Object?>>[];
+
   /// Retarde la réponse à cette recherche.
   final retards = <String, Duration>{};
 
@@ -261,10 +264,20 @@ class FauxServeur {
           'route': rue,
         });
       case 'GET /tournees':
-        return _json(200, {'totalLivres': 1204, 'distanceTotaleKm': 2318.4});
+        final page = int.parse(demande.url.queryParameters['page'] ?? '1');
+        return _json(200, {
+          'nombreTournees': passees.length,
+          'totalLivres': 1204,
+          'distanceTotaleKm': 2318.4,
+          'tournees': [...passees.skip((page - 1) * 20).take(20)],
+        });
       case 'POST /tournees':
         return _json(201, tournee = _nouvelleTournee());
     }
+    final passee = passees
+        .where((t) => chemin == 'GET /tournees/${t['id']}')
+        .firstOrNull;
+    if (passee != null) return _json(200, passee);
     if (chemin.endsWith('/distance')) {
       distanceRecue = (corps['distanceParcourueKm']! as num).toDouble();
       return _json(200, {'statut': 'ARCHIVEE'});
