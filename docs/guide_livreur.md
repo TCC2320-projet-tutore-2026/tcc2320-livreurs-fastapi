@@ -116,11 +116,11 @@ Il faut du réseau pour calculer une tournée, chercher un lieu et signaler une 
 <td width="33%"></td>
 </tr></table>
 
-**Historique**, sur l'accueil : vos tournées terminées, vos colis livrés et vos kilomètres. Touchez une tournée pour voir ses colis.
+**Historique**, sur l'accueil : vos tournées terminées, vos colis livrés et vos kilomètres. Touchez une tournée pour voir ses colis. Les lieux s'effacent après 12 mois ; vos chiffres restent.
 
 **Profil**, le bouton rond de l'accueil : changez votre nom ou votre engin, retirez votre accord à la position, déconnectez-vous ou fermez votre compte.
 
-Fermer son compte est définitif. Votre nom, votre email et votre mot de passe sont effacés. Vos tournées passées et vos signalements restent, sans votre nom.
+Fermer son compte est définitif. Votre nom, votre email, votre mot de passe, vos lieux et vos trajets sont effacés. Vos signalements et les chiffres de vos tournées restent, sans votre nom.
 
 ## 7. Si quelque chose ne va pas
 

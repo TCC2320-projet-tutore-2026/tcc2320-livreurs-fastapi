@@ -161,6 +161,7 @@ Dans l'API, les fichiers à connaître :
 | `app/carte.py` | Seul contact avec Valhalla |
 | `app/securite.py` | Mots de passe, sessions, droits d'accès |
 | `app/courriels.py` | Envoi des emails |
+| `app/conservation.py` | Effacement des anciens lieux |
 | `app/chargement.py` | Lecture de la carte |
 
 Les conventions de code et les décisions du projet sont dans [CLAUDE.md](../CLAUDE.md), à la racine.
@@ -175,6 +176,8 @@ erDiagram
     LIVREUR |o--o{ CODE_OTP : recoit
     ADMINISTRATEUR |o--o{ CODE_OTP : recoit
     ADMINISTRATEUR ||--o{ SESSION_ADMINISTRATEUR : ouvre
+    ADMINISTRATEUR |o--o{ DECISION_COMPTE : prend
+    LIVREUR ||--o{ DECISION_COMPTE : concerne
     TOURNEE ||--o{ POINT_LIVRAISON : contient
     TOURNEE ||--o| ITINERAIRE : suit
     SIGNALEMENT }o--|| ROUTE : concerne
@@ -203,9 +206,9 @@ erDiagram
     POINT_LIVRAISON {
         uuid id PK
         uuid tournee_id FK
-        text libelle_repere
-        float latitude
-        float longitude
+        text libelle_repere "vide une fois effacé"
+        float latitude "vide une fois effacée"
+        float longitude "vide une fois effacée"
         text priorite "URGENT, NON_URGENT"
         int rang_passage
         text acces "NORMAL, ROUTE_DEGRADEE, INACCESSIBLE"
@@ -254,6 +257,15 @@ erDiagram
         text email
         text mot_de_passe_hache "vide tant que invité"
     }
+    DECISION_COMPTE {
+        uuid id PK
+        uuid livreur_id FK
+        uuid administrateur_id FK "vide si retiré depuis"
+        text nom_administrateur
+        text type "SUSPENSION, REACTIVATION"
+        text motif "vide si compte fermé"
+        date prise_le
+    }
     CODE_OTP {
         uuid id PK
         uuid livreur_id FK "ou administrateur_id"
@@ -291,7 +303,10 @@ La base refuse elle-même, sans compter sur le code :
 - deux itinéraires pour une tournée ;
 - une voie interdite sans engin ;
 - la suppression d'un signalement ;
-- un compte fermé qui garderait un nom, un email ou un mot de passe.
+- un compte fermé qui garderait un nom, un email ou un mot de passe ;
+- un lieu de livraison à moitié effacé.
+
+**Les anciens lieux s'effacent seuls** (`app/conservation.py`), au démarrage de l'API puis une fois par jour : ceux des tournées terminées depuis plus de 12 mois. Fermer un compte efface aussitôt les siens. Le nom du lieu, sa position et le tracé disparaissent ; dates, colis et kilomètres restent.
 
 ## 5. API
 
@@ -323,7 +338,7 @@ La description complète, avec les données échangées et un bouton d'essai, es
 | `POST /connexion`, `POST /deconnexion` | Ouvre ou ferme la session |
 | `GET /moi`, `PUT /moi` | Lit ou change le nom et l'engin |
 | `PUT /moi/consentement` | Donne ou retire l'accord à la géolocalisation |
-| `POST /moi/fermeture` | Ferme le compte et efface l'identité |
+| `POST /moi/fermeture` | Ferme le compte, efface l'identité, les lieux et les trajets |
 | `POST /mot-de-passe/code` | Envoie un code par email |
 | `POST /mot-de-passe` | Change le mot de passe avec ce code |
 
@@ -361,6 +376,7 @@ Toutes ces adresses commencent par `/administration`.
 | `GET`, `POST /administrateurs`, `DELETE /administrateurs/{id}` | Liste, invite ou retire un administrateur |
 | `GET /comptes-reperes` | Comptes contredits ou suspendus |
 | `GET /livreurs/{id}/signalements-contredits` | Le détail |
+| `GET /livreurs/{id}/decisions` | Qui l'a suspendu ou réactivé, quand et pourquoi |
 | `PUT`, `DELETE /livreurs/{id}/suspension` | Suspend, avec un motif, ou réactive |
 | `GET`, `PUT /parametres` | Lit ou change les réglages |
 | `GET /statistiques` | Chiffres d'usage |
@@ -439,7 +455,7 @@ L'adresse de l'API se trouve toute seule pendant les essais. Pour une version pu
 | Rubrique | Contenu |
 |---|---|
 | Statistiques | Livreurs, tournées, colis, signalements, et l'écart entre l'heure de fin prévue et la vraie |
-| Comptes repérés | Livreurs dont des signalements ont été contredits, avec suspension et réactivation |
+| Comptes repérés | Livreurs dont des signalements ont été contredits, avec suspension, réactivation, et qui l'a décidé |
 | Paramètres | Les réglages ci-dessous |
 | Administrateurs | Inviter ou retirer un membre du groupe |
 

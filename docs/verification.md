@@ -6,7 +6,7 @@
 |---|---|
 | Exigences du cahier des charges | 38 sur 38 ont une preuve. EF8.1 et EF9.4 attendent l'hébergement pour être complètes |
 | Règles de gestion | 11 sur 11 |
-| Tests automatiques | 478, tous réussis : 342 pour l'API, 118 pour l'application, 18 pour la page web |
+| Tests automatiques | 488, tous réussis : 351 pour l'API, 119 pour l'application, 18 pour la page web |
 | Bugs trouvés pendant la validation | 3, tous corrigés |
 | Pas encore vérifié | L'usage sur un vrai téléphone et dans la rue, et la version Android publiée |
 
@@ -26,7 +26,7 @@ Pour relancer les tests : [documentation technique](documentation_technique.md#v
 
 | Réf. | Exigence | Preuve |
 |---|---|---|
-| EF1.1 | Rien sans compte | `test_comptes::test_toutes_les_autres_routes_sont_fermees` ; les 28 routes fermées de l'API essayées sans jeton et avec un faux jeton répondent 401 |
+| EF1.1 | Rien sans compte | `test_comptes::test_toutes_les_autres_routes_sont_fermees` ; les 31 routes fermées de l'API essayées sans jeton et avec un faux jeton répondent 401 |
 | EF1.2 | Inscription, connexion, profil | `test_comptes::test_inscription`, `test_comptes::test_modifier_le_profil`, « avec la position, puis réouverture déjà connecté » |
 | EF1.3 | Engin déclaré et modifiable | `test_comptes::test_modifier_le_profil`, « changer de nom et d’engin », « changer d’engin demande un nouveau calcul » |
 | EF1.4 | Consentement explicite et information sur les données | `test_comptes::test_retirer_puis_redonner_le_consentement`, « le refus du téléphone n’est pas pris pour un accord », « sans accord, rien n’est lu ni envoyé », « les écrans sans compte tiennent » |
@@ -105,12 +105,14 @@ Pendant ces calculs, les autres demandes répondent toujours en moins de 0,4 s.
 | Journal du serveur après une erreur de la base | Il écrivait les valeurs : corrigé (`test_socle::test_une_erreur_de_la_base_ne_montre_pas_les_valeurs`) |
 | Journal de l'application publiée | Aucune adresse de carte. Vérifié dans Chrome ; reste à revoir sur Android avec l'APK de l'étape 20 |
 | Historique de Git | Aucun secret |
+| Suspensions et réactivations | L'auteur, l'heure et le motif sont gardés (`test_administration::test_chaque_decision_garde_son_auteur`) |
 | Failles connues des paquets | Aucune, en Python (`pip-audit`) comme en JavaScript (`pnpm audit`) |
 
 ## Données conservées
 
 - **Sauvegarde puis restauration** : toutes les lignes et les 167 règles de la base sont retrouvées à l'identique (commandes dans `api/README.md`).
 - **Mise à jour d'une base remplie** : aucun signalement, aucune tournée, aucun réglage perdu (`test_socle::test_une_mise_a_jour_ne_perd_rien`).
+- **Lieux effacés après 12 mois ou à la fermeture du compte** : l'historique et les statistiques ne changent pas (`test_conservation`). Vérifié aussi dans la démonstration, avec trois tournées vieillies de 400 jours.
 
 ## Bugs trouvés et corrigés
 

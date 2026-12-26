@@ -95,6 +95,8 @@ Points que les documents laissent ouverts ou contradictoires.
 - **Marquage d'une livraison** : renvoyer le même statut ne change rien, même après l'archivage. Le téléphone peut joindre l'heure réelle (`marqueLe`), bornée par le serveur, pour que `dateFin` soit juste après une coupure de réseau. Marquer reste possible sans calcul préalable (carte en panne, pas de consentement).
 - **Points d'une tournée** : 40 colis à livrer au plus. Le nom et la priorité se modifient (`PUT /tournees/{id}/points/{id}`) ; changer la priorité efface le rang jusqu'au prochain calcul. Un colis marqué ne se retire pas. Retirer le dernier colis à livrer archive la tournée si d'autres sont marqués.
 - **Mot de passe oublié** : réinitialisation par un code OTP envoyé par email. Le code (6 chiffres) est haché en base, à usage unique, valable 15 minutes et 5 essais ; seul le dernier envoyé compte. Un code par minute et cinq par heure au plus : au-delà, la demande est ignorée sans le dire. La réponse de l'API est la même que l'email existe ou non. Changer le mot de passe déconnecte tous les téléphones.
+- **Durée de vie des lieux** (`app/conservation.py`) : douze mois après la fin d'une tournée, ou à la fermeture du compte, le libellé et la position de ses points deviennent vides et les étapes de son tracé perdent leur contenu. Les lignes restent, car l'historique et les statistiques les comptent. L'API s'en charge au démarrage puis chaque jour ; `GET /tournees/{id}` rend alors `points` vide. Une tournée non terminée n'est pas touchée.
+- **Responsable des données** : le groupe TCC2320. L'adresse de contact manque encore dans `lib/ecrans/donnees.dart` : l'utilisateur la donnera avant la publication. Ne pas écrire l'adresse Gmail actuelle dans le dépôt.
 - **Envoi des emails : Gmail**, avec un compte dédié au projet, par `smtp.gmail.com` et un mot de passe d'application rangé dans `api/.env`. Tous les envois passent par `app/courriels.py`, en tâche de fond (`BackgroundTasks`) ; les tests remplacent Gmail et lisent les emails dans la fixture `boite_mail` (l'offre gratuite de Render bloque le SMTP, à revoir au déploiement).
 - **Rapports du groupe** : seuls les PDF sont dans `docs/`. Les fichiers Word, pour les modifier, sont gardés hors du dépôt par l'utilisateur.
 
@@ -123,6 +125,7 @@ Points que les documents laissent ouverts ou contradictoires.
 
 - Les sessions des administrateurs ont leur propre table et durent 12 heures, sans prolongation. Un jeton de livreur n'ouvre aucune route `/administration`, et l'inverse non plus.
 - Les comptes repérés sont tous ceux qui ont au moins un signalement `CONTREDIT`, plus les comptes suspendus. La position du livreur n'est pas montrée, seulement la rue.
+- Chaque suspension ou réactivation laisse une `DecisionCompte`, jamais supprimée. Le nom de l'administrateur y est recopié, car son compte peut être retiré ; le motif s'efface quand le livreur ferme son compte.
 - Paramètres : l'API est plus stricte que la base (`seuilValidation` de 2 à 20, car RG3 veut plusieurs livreurs). Un nouveau seuil s'applique au prochain signalement reçu, sans relire les anciens. `ecartMaxMetres` parvient au téléphone avec la tournée en cours.
 - **Comptes administrateurs** (`app/routes/administrateurs.py`) : le premier se crée par la commande, les suivants depuis la page web par un administrateur connecté. La personne invitée reçoit un code valable 24 heures et choisit elle-même son mot de passe ; `motDePasseHache` est vide en attendant. Tous ont les mêmes droits, et nul ne peut se retirer soi-même. `app/codes.py` sert aux codes des livreurs et des administrateurs.
 - Un navigateur n'a accès à l'API que depuis `WEB_URL` (`http://localhost:5173` par défaut) et `MOBILE_WEB_URL` (`http://localhost:5174`, l'application du livreur essayée dans Chrome).
@@ -150,6 +153,7 @@ Chaque classe donne une table, sauf `MoteurOptimisation`, qui ne conserve rien. 
 - `Administrateur` : nom, email, motDePasseHache
 - `Tournee` (livreur) : dateCreation, dateFin, statut, engin, distanceParcourueKm
 - `PointLivraison` (tournée) : libelleRepere, latitude, longitude, priorite, rangPassage, acces, statut, ajouteLe
+- `DecisionCompte` (livreur, administrateur) : nomAdministrateur, type, motif, priseLe
 - `Itineraire` (tournée, 0 ou 1) : calculeLe, traceGeoJson, distanceKm, dureeMin
 - `Route` : identifiantExterne, nomVoie, traceGeoJson, etat, interditeMoto, interditeVoiture
 - `PlageEmbouteillage` (route) : jour, heureDebut, heureFin
@@ -161,7 +165,7 @@ Chaque classe donne une table, sauf `MoteurOptimisation`, qui ne conserve rien. 
 - `EchecConnexion` : emailHache, horodatage
 - `LieuRepere` : identifiantExterne, nom, nomRecherche (minuscules, sans accents), categorie, latitude, longitude
 
-`CodeOtp`, `SessionLivreur`, `SessionAdministrateur`, `EchecConnexion`, `LieuRepere`, `Livreur.dateFermeture`, `PointLivraison.ajouteLe` (ordre de saisie, avant tout calcul), `PointLivraison.acces` (constaté par le dernier calcul) et `Signalement.valideLe` (reste rempli après `LEVE`) ont été ajoutés pendant la réalisation ; le cahier des charges n'en parle pas. Un compte fermé garde sa ligne, avec nom, email et mot de passe vidés.
+`CodeOtp`, `SessionLivreur`, `SessionAdministrateur`, `EchecConnexion`, `LieuRepere`, `DecisionCompte`, `Livreur.dateFermeture`, `PointLivraison.ajouteLe` (ordre de saisie, avant tout calcul), `PointLivraison.acces` (constaté par le dernier calcul) et `Signalement.valideLe` (reste rempli après `LEVE`) ont été ajoutés pendant la réalisation ; le cahier des charges n'en parle pas. Un compte fermé garde sa ligne, avec nom, email et mot de passe vidés.
 
 | Type | Valeurs |
 |---|---|
@@ -175,6 +179,7 @@ Chaque classe donne une table, sauf `MoteurOptimisation`, qui ne conserve rien. 
 | TypeSignalement | ROUTE_DEGRADEE, EMBOUTEILLAGE, VOIE_INTERDITE, ROUTE_PRATICABLE |
 | StatutSignalement | EN_ATTENTE, VALIDE, LEVE, CONTREDIT |
 | JourSemaine | LUNDI à DIMANCHE |
+| TypeDecision | SUSPENSION, REACTIVATION |
 
 À garantir dans la base, pas seulement dans le code : email unique par livreur ; une seule tournée non archivée par livreur ; un seul itinéraire par tournée, remplacé à chaque recalcul ; `enginConcerne` obligatoire pour `VOIE_INTERDITE` ; aucune suppression de signalement (déclencheur). Chaque règle a son test de refus dans `api/tests/test_modeles.py` ; en ajouter un avec chaque nouvelle contrainte.
 
@@ -216,7 +221,7 @@ Paramètres modifiables par l'administrateur, à lire en base et jamais en dur :
 - Vérifier à chaque requête que le compte est `ACTIF`.
 - Sans consentement à la géolocalisation : ni calcul, ni guidage, ni signalement. Le consentement peut être retiré.
 - La position n'est envoyée au serveur que pour un calcul ou un signalement. Pas de suivi en continu.
-- Fermeture d'un compte : effacer nom et email, garder les signalements sans lien avec l'identité.
+- Fermeture d'un compte : effacer nom, email, lieux et trajets ; garder les signalements et les chiffres des tournées, sans lien avec l'identité.
 - Un compte administrateur ne se crée par aucune route publique : il faut la commande, ou un administrateur déjà connecté.
 - Ne jamais écrire dans les journaux un mot de passe, un jeton ou une position. Dans la version publiée du mobile, `debugPrint` est muet, car la carte y écrit l'adresse des tuiles manquées.
 
