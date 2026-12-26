@@ -177,3 +177,85 @@ def test_migrations_dans_les_deux_sens(base_migree: None, alembic_config: Config
     command.upgrade(alembic_config, "head")
     # Échoue si un modèle a changé sans sa migration.
     command.check(alembic_config)
+
+
+# Une base de la toute première version, avec de quoi vérifier que rien ne se perd.
+PREMIERE_VERSION = "b89e2d3d04fb"
+BASE_REMPLIE = """
+INSERT INTO livreur (id, nom, email, mot_de_passe_hache, engin, statut_compte,
+                     consentement_gps)
+SELECT md5('l' || i)::uuid, 'Livreur ' || i, i || '@exemple.tg', 'x', 'MOTO', 'ACTIF', false
+FROM generate_series(1, 5) i;
+INSERT INTO route (id, identifiant_externe, trace_geo_json, etat, interdite_moto,
+                   interdite_voiture)
+SELECT md5('r' || i)::uuid, i || '/1', '{}', 'DEGRADEE', false, false
+FROM generate_series(1, 5) i;
+INSERT INTO plage_embouteillage (id, route_id, jour, heure_debut, heure_fin)
+SELECT md5('e' || i)::uuid, md5('r' || i)::uuid, 'LUNDI', '08:00', '09:00'
+FROM generate_series(1, 5) i;
+INSERT INTO signalement (id, livreur_id, route_id, type, engin_concerne, latitude,
+                         longitude, horodatage, statut)
+SELECT md5(l || 's' || r || s)::uuid, md5('l' || l)::uuid, md5('r' || r)::uuid,
+       'ROUTE_PRATICABLE', 'MOTO', 6.13, 1.22, timestamptz '2026-01-01' + r * interval '1 day',
+       s
+FROM generate_series(1, 5) l, generate_series(1, 5) r,
+     unnest(ARRAY['EN_ATTENTE', 'VALIDE', 'LEVE', 'CONTREDIT']) s;
+INSERT INTO tournee (id, livreur_id, date_creation, date_fin, statut, engin,
+                     distance_parcourue_km)
+SELECT md5(l || 't' || t)::uuid, md5('l' || l)::uuid, timestamptz '2026-01-01',
+       timestamptz '2026-01-02', 'ARCHIVEE', 'MOTO', t
+FROM generate_series(1, 5) l, generate_series(1, 4) t;
+INSERT INTO point_livraison (id, tournee_id, libelle_repere, latitude, longitude, priorite,
+                             rang_passage, statut)
+SELECT md5(t.id::text || i)::uuid, t.id, 'Lieu ' || i, 6.13, 1.22, 'URGENT', i, 'LIVRE'
+FROM tournee t, generate_series(1, 3) i;
+INSERT INTO itineraire (id, tournee_id, trace_geo_json, distance_km, duree_min)
+SELECT id, id, '{}', 3, 20 FROM tournee;
+UPDATE parametres SET seuil_validation = 4;
+"""
+
+
+def _contenu(tables: dict[str, list[str]] | None = None) -> dict[str, list[dict]]:
+    """Toutes les lignes, avec les seules colonnes de `tables` si elles sont données."""
+    noms = (
+        "livreur route plage_embouteillage signalement tournee point_livraison"
+        " itineraire parametres"
+    ).split()
+    with obtenir_moteur().connect() as connexion:
+        return {
+            nom: [
+                dict(ligne)
+                for ligne in connexion.execute(
+                    text(
+                        f"SELECT {', '.join(tables[nom]) if tables else '*'}"
+                        f" FROM {nom} ORDER BY id"
+                    )
+                ).mappings()
+            ]
+            for nom in noms
+        }
+
+
+def test_une_mise_a_jour_ne_perd_rien(base_migree: None, alembic_config: Config) -> None:
+    """Exigence du cahier des charges : aucune évolution n'efface la mémoire."""
+    try:
+        command.downgrade(alembic_config, "base")
+        command.upgrade(alembic_config, PREMIERE_VERSION)
+        with obtenir_moteur().begin() as connexion:
+            connexion.execute(text(BASE_REMPLIE))
+        avant = _contenu()
+        assert {nom: len(lignes) for nom, lignes in avant.items()} == {
+            "livreur": 5,
+            "route": 5,
+            "plage_embouteillage": 5,
+            "signalement": 100,
+            "tournee": 20,
+            "point_livraison": 60,
+            "itineraire": 20,
+            "parametres": 1,
+        }
+        command.upgrade(alembic_config, "head")
+        assert _contenu({nom: list(lignes[0]) for nom, lignes in avant.items()}) == avant
+    finally:
+        command.downgrade(alembic_config, "base")
+        command.upgrade(alembic_config, "head")
