@@ -185,6 +185,8 @@ class _EcranNavigationState extends State<EcranNavigation> {
     if (!mounted || _calcul || _envoi || _releve == null) return;
     // Un signalement ou la liste par-dessus : on attend que le livreur ait fini.
     if (_signalisation != null) return;
+    // Sans réseau, le retour de la connexion rappellera ici (RG9).
+    if (_tournees.horsLigne) return;
     if (ModalRoute.of(context)?.isCurrent != true) return;
     final tournee = _tournees.enCours;
     final engin = Compte.de(context).profil?.engin;
@@ -216,8 +218,9 @@ class _EcranNavigationState extends State<EcranNavigation> {
       _dernierCalculRate = true;
       // Le colis marqué pendant le calcul est connu : on refait aussitôt.
       final modifiee = e.code == 'tournee_modifiee';
-      delai = Duration(seconds: modifiee ? 1 : 60);
-      if (!modifiee) {
+      delai = Duration(seconds: modifiee || e.horsConnexion ? 1 : 60);
+      // Hors connexion est déjà affiché.
+      if (!modifiee && !e.horsConnexion) {
         _dire(
           'Le chemin n’est pas à jour. ${e.message}',
           alerte: true,
@@ -482,10 +485,16 @@ class _EcranNavigationState extends State<EcranNavigation> {
 
   @override
   Widget build(BuildContext context) {
-    final tournee = Tournees.de(context).enCours;
+    final tournees = Tournees.de(context);
+    final horsLigne = tournees.horsLigne;
+    final tournee = tournees.enCours;
     final prochain = tournee?.prochain;
     if (tournee == null || prochain == null) {
-      return _Bilan(tournee: _marquee ?? _derniere, km: _km);
+      return _Bilan(
+        tournee: _marquee ?? _derniere,
+        km: _km,
+        enAttente: horsLigne && tournees.aEnvoyer > 0,
+      );
     }
     final etape = tournee.etapeVers(prochain);
     final releve = _releve;
@@ -513,6 +522,7 @@ class _EcranNavigationState extends State<EcranNavigation> {
               controleur: _carte,
               avecMention: false,
               margeTuiles: 0,
+              horsLigne: tournees.api.horsLigne,
               toucher: signalisation?.choisir,
               deplacer: () {
                 if (_centree) setState(() => _centree = false);
@@ -576,7 +586,9 @@ class _EcranNavigationState extends State<EcranNavigation> {
                                           nom: 'Me recentrer',
                                           action: _recentrer,
                                         ),
-                                      _BoutonSignaler(_signaler),
+                                      _BoutonSignaler(
+                                        horsLigne ? null : _signaler,
+                                      ),
                                     ],
                                   ),
                                 ),
@@ -597,6 +609,18 @@ class _EcranNavigationState extends State<EcranNavigation> {
                                       spacing: 8,
                                       children: [
                                         if (attente != null) Attente(attente),
+                                        if (horsLigne)
+                                          HorsConnexion(tournees.aEnvoyer),
+                                        if (horsLigne && _ecart.quitte)
+                                          const Bandeau((
+                                            texte:
+                                                'Vous avez quitté le chemin. Sans '
+                                                'réseau, il ne change pas : rejoignez '
+                                                'le tracé vert.',
+                                            alerte: true,
+                                            bouton: null,
+                                            action: null,
+                                          )),
                                         if (_aDire case final message?)
                                           Bandeau(message),
                                       ],
@@ -692,13 +716,15 @@ class _Chemins extends StatelessWidget {
 class _BoutonSignaler extends StatelessWidget {
   const _BoutonSignaler(this.action);
 
-  final VoidCallback action;
+  /// `null` sans réseau : un signalement n'attend pas (EF5.3).
+  final VoidCallback? action;
 
   @override
   Widget build(BuildContext context) => FilledButton.icon(
     style: FilledButton.styleFrom(
       backgroundColor: Colors.white,
       foregroundColor: Couleurs.encre,
+      disabledBackgroundColor: Colors.white70,
       minimumSize: const Size(64, 54),
       padding: const EdgeInsets.symmetric(horizontal: 20),
     ),
@@ -1050,10 +1076,17 @@ class _Commandes extends StatelessWidget {
 
 /// La tournée est terminée et archivée (EF2.5).
 class _Bilan extends StatelessWidget {
-  const _Bilan({required this.tournee, required this.km});
+  const _Bilan({
+    required this.tournee,
+    required this.km,
+    required this.enAttente,
+  });
 
   final Tournee? tournee;
   final double km;
+
+  /// Finie sans réseau : le serveur ne la connaît pas encore.
+  final bool enAttente;
 
   @override
   Widget build(BuildContext context) {
@@ -1121,6 +1154,15 @@ class _Bilan extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (enAttente)
+                  const Bandeau((
+                    texte:
+                        'Gardée dans votre téléphone. Elle partira toute '
+                        'seule au retour du réseau.',
+                    alerte: false,
+                    bouton: null,
+                    action: null,
+                  )),
                 FilledButton(
                   onPressed: () =>
                       Navigator.popUntil(context, (route) => route.isFirst),

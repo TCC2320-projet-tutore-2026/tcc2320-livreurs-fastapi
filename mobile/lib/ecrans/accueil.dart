@@ -75,8 +75,13 @@ class _EcranAccueilState extends State<EcranAccueil> {
                 ],
               ),
               const SizedBox(height: 20),
+              if (tournees.horsLigne && tournees.chargee) ...[
+                HorsConnexion(tournees.aEnvoyer),
+                const SizedBox(height: 14),
+              ],
               _CarteTournee(
                 tournee: tournees.enCours,
+                aEnvoyer: tournees.aEnvoyer,
                 chargee: tournees.chargee,
                 erreur: _erreur,
                 recharger: _charger,
@@ -126,12 +131,16 @@ class _EcranAccueilState extends State<EcranAccueil> {
 class _CarteTournee extends StatelessWidget {
   const _CarteTournee({
     required this.tournee,
+    required this.aEnvoyer,
     required this.chargee,
     required this.erreur,
     required this.recharger,
   });
 
   final Tournee? tournee;
+
+  /// Livraisons d'une tournée finie que le serveur n'a pas encore reçues.
+  final int aEnvoyer;
   final bool chargee;
   final String? erreur;
   final VoidCallback recharger;
@@ -159,6 +168,16 @@ class _CarteTournee extends StatelessWidget {
               )
             : Text(erreur!, style: blanc),
         'Réessayer',
+        recharger,
+      ),
+      _ when tournee == null && aEnvoyer > 0 => (
+        'Tournée terminée',
+        Text(
+          'Elle est gardée dans votre téléphone et partira toute seule au '
+          'retour du réseau.',
+          style: blanc,
+        ),
+        'Envoyer maintenant',
         recharger,
       ),
       _ when points.isEmpty => (

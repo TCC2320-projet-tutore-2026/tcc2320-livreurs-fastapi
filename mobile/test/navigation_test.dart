@@ -245,17 +245,6 @@ void main() {
     expect(find.text('B'), findsOneWidget);
   });
 
-  testWidgets('sans réseau, marquer échoue avec un message', (tester) async {
-    await demarrerRoute(tester);
-    serveur.enPanne = true;
-    await toucher(tester, 'Livré');
-    expect(find.textContaining('Impossible de joindre'), findsOneWidget);
-    expect(find.text('A'), findsOneWidget);
-    serveur.enPanne = false;
-    await toucher(tester, 'Livré');
-    expect(find.text('B'), findsOneWidget);
-  });
-
   testWidgets('fermée puis rouverte, elle reprend la route et le compte', (
     tester,
   ) async {
@@ -283,6 +272,9 @@ void main() {
     await toucher(tester, 'Livré');
     await toucher(tester, 'Terminer');
     expect(find.text('1 colis livré', findRichText: true), findsOneWidget);
+    expect(serveur.distanceRecue, isNull);
+    await attendreEssai(tester);
+    expect(serveur.marquages, hasLength(1));
     expect(serveur.distanceRecue, closeTo(1.1, 0.02));
   });
 
@@ -294,13 +286,10 @@ void main() {
     serveur.enPanne = true;
     await toucher(tester, 'Livré');
     await toucher(tester, 'Terminer');
-    expect(find.textContaining('Impossible de joindre'), findsOneWidget);
+    expect(find.text('Tournée terminée'), findsOneWidget);
     expect(serveur.distanceRecue, isNull);
 
-    // L'application est fermée ; la tournée s'est terminée côté serveur.
-    serveur
-      ..enPanne = false
-      ..tournee!['statut'] = 'ARCHIVEE';
+    serveur.enPanne = false;
     await demarrer(tester, serveur);
     expect(serveur.distanceRecue, closeTo(1.1, 0.02));
     final envois = serveur.demandes.where((d) => d.endsWith('/distance'));

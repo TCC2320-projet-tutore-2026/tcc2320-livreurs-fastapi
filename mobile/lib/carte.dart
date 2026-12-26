@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
@@ -29,6 +32,7 @@ class CarteLome extends StatelessWidget {
     this.toucher,
     this.deplacer,
     this.margeTuiles = 1,
+    this.horsLigne,
   });
 
   final MapController? controleur;
@@ -45,6 +49,9 @@ class CarteLome extends StatelessWidget {
   /// Tuiles chargées d'avance autour de l'écran. Zéro ménage les données quand
   /// la carte avance toute seule.
   final int margeTuiles;
+
+  /// Au retour du réseau, les tuiles manquées sont redemandées.
+  final ValueListenable<bool>? horsLigne;
 
   /// Remplacé dans les tests, qui ne vont pas sur Internet.
   @visibleForTesting
@@ -79,7 +86,7 @@ class CarteLome extends StatelessWidget {
         ),
       ),
       children: [
-        _Tuiles(adresse: _adresse, marge: margeTuiles),
+        _Tuiles(adresse: _adresse, marge: margeTuiles, horsLigne: horsLigne),
         ...couches,
         if (avecMention)
           const Align(alignment: Alignment.bottomRight, child: MentionCarte()),
@@ -104,10 +111,15 @@ TileProvider tuilesEnCache({http.Client? client, String? dossier}) =>
     );
 
 class _Tuiles extends StatefulWidget {
-  const _Tuiles({required this.adresse, required this.marge});
+  const _Tuiles({
+    required this.adresse,
+    required this.marge,
+    required this.horsLigne,
+  });
 
   final String adresse;
   final int marge;
+  final ValueListenable<bool>? horsLigne;
 
   @override
   State<_Tuiles> createState() => _TuilesState();
@@ -116,12 +128,31 @@ class _Tuiles extends StatefulWidget {
 class _TuilesState extends State<_Tuiles> {
   // Gardé d'un affichage à l'autre, pour ne pas rouvrir les connexions.
   late final TileProvider _fournisseur = CarteLome.fabriquerTuiles();
+  final _recharge = StreamController<void>.broadcast();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.horsLigne?.addListener(_reseauChange);
+  }
+
+  @override
+  void dispose() {
+    widget.horsLigne?.removeListener(_reseauChange);
+    _recharge.close();
+    super.dispose();
+  }
+
+  void _reseauChange() {
+    if (!widget.horsLigne!.value) _recharge.add(null);
+  }
 
   @override
   Widget build(BuildContext context) => TileLayer(
     urlTemplate: widget.adresse,
     maxNativeZoom: 19,
     panBuffer: widget.marge,
+    reset: _recharge.stream,
     tileProvider: _fournisseur,
     // Une tuile manquée faute de réseau est redemandée quand on y revient.
     evictErrorTileStrategy: EvictErrorTileStrategy.notVisibleRespectMargin,

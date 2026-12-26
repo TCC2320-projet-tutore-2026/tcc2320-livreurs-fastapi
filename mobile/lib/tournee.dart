@@ -1,7 +1,12 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
+import 'attente.dart';
+import 'coffre.dart';
 import 'compte.dart';
 import 'guidage.dart';
 
@@ -84,7 +89,19 @@ class PointLivraison {
     acces: acces,
     statut: statut,
   );
+
   LatLng get position => LatLng(latitude, longitude);
+
+  Map<String, Object?> versJson() => {
+    'id': id,
+    'libelleRepere': libelle,
+    'latitude': latitude,
+    'longitude': longitude,
+    'priorite': urgent ? 'URGENT' : 'NON_URGENT',
+    'rangPassage': rang,
+    'acces': acces?.code,
+    'statut': statut.code,
+  };
 }
 
 List<LatLng> lireLigne(Object? coordonnees) => [
@@ -92,6 +109,10 @@ List<LatLng> lireLigne(Object? coordonnees) => [
   for (final paire in coordonnees! as List<Object?>)
     if (paire case [final num longitude, final num latitude])
       LatLng(latitude.toDouble(), longitude.toDouble()),
+];
+
+List<Object?> _ecrireLigne(List<LatLng> ligne) => [
+  for (final point in ligne) [point.longitude, point.latitude],
 ];
 
 /// Le chemin d'un arrêt au suivant.
@@ -121,6 +142,15 @@ class Etape {
 
   /// Embouteillage compris, sans l'arrêt.
   final double dureeMin;
+
+  Map<String, Object?> versJson() => {
+    'properties': {
+      'pointId': pointId,
+      'distanceKm': distanceKm,
+      'dureeMin': dureeMin,
+    },
+    'geometry': {'coordinates': _ecrireLigne(ligne)},
+  };
 }
 
 @immutable
@@ -154,6 +184,14 @@ class Itineraire {
         ? 0
         : ((dureeMin - trajets) / etapes.length).clamp(0.0, double.infinity);
   }
+
+  Map<String, Object?> versJson() => {
+    'distanceKm': distanceKm,
+    'dureeMin': dureeMin,
+    'traceGeoJson': {
+      'features': [for (final etape in etapes) etape.versJson()],
+    },
+  };
 }
 
 @immutable
@@ -241,6 +279,28 @@ class Tournee {
     routesEcartees: routesEcartees,
     ecartMaxM: ecartMaxM,
   );
+
+  Tournee marquee(String pointId, StatutLivraison statut) => avec(
+    points: [for (final p in points) p.id == pointId ? p.marque(statut) : p],
+  );
+
+  /// Relu par [Tournee.lire], comme une réponse du serveur.
+  Map<String, Object?> versJson() => {
+    'id': id,
+    'engin': engin.code,
+    'points': [for (final point in points) point.versJson()],
+    'itineraire': itineraire?.versJson(),
+    'routesEcartees': [
+      {
+        'traceGeoJson': {
+          'coordinates': [
+            for (final ligne in routesEcartees) _ecrireLigne(ligne),
+          ],
+        },
+      },
+    ],
+    'ecartMaxMetres': ecartMaxM,
+  };
 }
 
 @immutable
@@ -278,13 +338,35 @@ class Lieu {
 }
 
 /// La tournée du moment et les totaux du livreur (SS2).
+///
+/// La tournée est gardée dans le téléphone pour se finir sans réseau (RG9). Un
+/// marquage y est écrit d'abord, puis envoyé ; les autres changements passent
+/// par le serveur.
 class Tournees extends ChangeNotifier {
-  Tournees(this.api);
+  Tournees(this.api) {
+    api.horsLigne.addListener(_reseauChange);
+  }
+
+  static const _cle = 'tournee';
 
   final Api api;
+
+  /// Ce que le serveur a dit en dernier, sans les marquages en attente.
+  Tournee? _serveur;
   Tournee? _enCours;
   Totaux? _totaux;
   bool _chargee = false;
+  bool _relue = false;
+
+  final _marques = FileMarques();
+
+  /// Les envois passent un par un, dans l'ordre.
+  Future<void> _envois = Future.value();
+
+  /// Prochain essai, tant qu'il reste quelque chose à envoyer ou à relire.
+  Timer? _essai;
+  bool _enPause = false;
+  bool _fermees = false;
 
   /// Kilomètres de la tournée, additionnés par le téléphone.
   final compteur = Compteur();
@@ -302,49 +384,201 @@ class Tournees extends ChangeNotifier {
       .dependOnInheritedWidgetOfExactType<FournisseurTournees>()!
       .notifier!;
 
+  /// `null` dès que tous les colis sont marqués, même si le serveur l'ignore.
   Tournee? get enCours => _enCours;
   Totaux? get totaux => _totaux;
 
   LatLng? get departCalcul => _departCalcul;
 
-  /// Faux tant que le serveur n'a pas dit s'il y a une tournée.
+  /// Faux tant que ni le téléphone ni le serveur n'ont dit s'il y a une tournée.
   bool get chargee => _chargee;
 
-  Future<void> charger() async {
-    final version = _version;
-    final recue = await _lireEnCours();
-    if (version != _version) return;
-    _enCours = recue;
-    _chargee = true;
-    notifyListeners();
-    await _solder();
+  /// Le serveur n'a pas répondu à la dernière demande.
+  bool get horsLigne => api.horsLigne.value;
+
+  /// Livraisons marquées que le serveur n'a pas encore reçues.
+  int get aEnvoyer => _marques.nombre;
+
+  @override
+  void dispose() {
+    _fermees = true;
+    _essai?.cancel();
+    api.horsLigne.removeListener(_reseauChange);
+    super.dispose();
   }
 
-  /// Envoie les kilomètres des tournées terminées (EF8.2). Sans réseau, ils
-  /// attendent le prochain chargement.
+  @override
+  void notifyListeners() {
+    if (!_fermees) super.notifyListeners();
+  }
+
+  Future<void> charger() async {
+    await _relire();
+    try {
+      if (await _envoyerMarques() case final panne?) throw panne;
+      final version = _version;
+      final recue = await _lireEnCours();
+      if (version != _version) return;
+      _chargee = true;
+      await _garder(recue);
+      await _solder();
+    } finally {
+      _planifier();
+    }
+  }
+
+  /// La tournée et les marquages laissés dans le téléphone.
+  Future<void> _relire() async {
+    if (_relue) return;
+    final session = _session;
+    await _marques.lire();
+    final texte = await Coffre.lire(_cle);
+    if (_relue || session != _session) return;
+    _relue = true;
+    if (texte == null || _serveur != null) return;
+    try {
+      _serveur = Tournee.lire(jsonDecode(texte));
+      _chargee = true;
+      _montrer();
+    } on Object {
+      // Écrit par une autre version de l'application.
+      await Coffre.effacer(_cle);
+    }
+  }
+
+  /// Pose les marquages en attente sur ce que le serveur a dit.
+  void _montrer() {
+    final serveur = _serveur;
+    final vue = serveur == null ? null : _marques.appliquer(serveur);
+    final finie = vue != null && vue.points.isNotEmpty && vue.restants.isEmpty;
+    _enCours = finie ? null : vue;
+    notifyListeners();
+  }
+
+  Future<void> _garder(Tournee? tournee) {
+    _version++;
+    _serveur = tournee;
+    _montrer();
+    return tournee == null
+        ? Coffre.effacer(_cle)
+        : Coffre.ecrire(_cle, jsonEncode(tournee.versJson()));
+  }
+
+  /// Envoie les marquages dans l'ordre. Rend la panne qui en laisse derrière.
+  Future<ErreurApi?> _envoyerMarques() {
+    final envoi = _envois.then((_) => _viderLaFile());
+    _envois = envoi;
+    return envoi;
+  }
+
+  Future<ErreurApi?> _viderLaFile() async {
+    final session = _session;
+    while (_marques.premiere != null && session == _session && !_fermees) {
+      final marque = _marques.premiere!;
+      Object? etat;
+      try {
+        etat = await api.envoyer(
+          'PUT',
+          '/tournees/${marque.tourneeId}/points/${marque.pointId}/statut',
+          corps: {
+            'statut': marque.statut.code,
+            'marqueLe': marque.heure.toUtc().toIso8601String(),
+          },
+        );
+      } on ErreurApi catch (e) {
+        if (!e.definitive) return e;
+        // Colis retiré ou tournée finie ailleurs : le serveur a raison.
+        _refus[marque] = e;
+      }
+      if (session != _session) return null;
+      final serveur = _serveur;
+      if (serveur != null && serveur.id == marque.tourneeId && etat is Map) {
+        // Écrit avant de quitter la file : une coupure ici ne perd rien.
+        await _garder(
+          etat['statut'] == 'ARCHIVEE'
+              ? null
+              : serveur.marquee(marque.pointId, marque.statut),
+        );
+      }
+      await _marques.retirer(marque);
+      _version++;
+      _montrer();
+    }
+    return null;
+  }
+
+  /// Marquages refusés, en attendant que [marquer] le dise au livreur.
+  final _refus = <Marque, ErreurApi>{};
+
+  void _reseauChange() {
+    notifyListeners();
+    _planifier();
+    // Une autre demande vient d'aboutir : le reste peut partir aussi.
+    if (_essai != null && !horsLigne) {
+      _essai!.cancel();
+      _essai = Timer(const Duration(seconds: 1), _essayer);
+    }
+  }
+
+  /// L'application n'est plus à l'écran : inutile d'essayer.
+  void mettreEnPause() {
+    _enPause = true;
+    _essai?.cancel();
+  }
+
+  void reprendre() {
+    _enPause = false;
+    if (horsLigne || aEnvoyer > 0) unawaited(_essayer());
+  }
+
+  void _planifier() {
+    _essai?.cancel();
+    _essai = null;
+    if (_enPause || _fermees || !api.connecte.value) return;
+    if (!horsLigne && _chargee && aEnvoyer == 0 && compteur.enAttente.isEmpty) {
+      return;
+    }
+    _essai = Timer(Duration(seconds: horsLigne ? 15 : 60), _essayer);
+  }
+
+  Future<void> _essayer() async {
+    _essai?.cancel();
+    try {
+      await charger();
+      if (_totaux == null) await chargerTotaux();
+    } on ErreurApi {
+      // [charger] a déjà prévu l'essai suivant.
+    }
+  }
+
+  /// Ferme le compte des kilomètres d'une tournée finie, et envoie le total
+  /// (EF8.2) une fois que le serveur a reçu tous ses marquages.
   Future<void> _solder({bool finie = false}) async {
     var envoye = finie;
     await compteur.lire();
     if (!_chargee) return;
     if (compteur.tournee != _enCours?.id) compteur.finir();
-    for (final MapEntry(key: id, value: km) in {
-      ...compteur.enAttente,
-    }.entries) {
-      try {
-        await api.envoyer(
-          'PUT',
-          '/tournees/$id/distance',
-          corps: {'distanceParcourueKm': km},
-        );
-        envoye = true;
-      } on ErreurApi catch (e) {
-        // Tournée d'un autre compte ou total refusé : insister ne sert à rien.
-        if (!const {404, 409, 422}.contains(e.statut)) break;
+    if (aEnvoyer == 0) {
+      for (final MapEntry(key: id, value: km) in {
+        ...compteur.enAttente,
+      }.entries) {
+        if (id == _enCours?.id) continue;
+        try {
+          await api.envoyer(
+            'PUT',
+            '/tournees/$id/distance',
+            corps: {'distanceParcourueKm': km},
+          );
+          envoye = true;
+        } on ErreurApi catch (e) {
+          // Tournée d'un autre compte ou total refusé : insister est inutile.
+          if (!e.definitive) break;
+        }
+        compteur.enAttente.remove(id);
       }
-      compteur.enAttente.remove(id);
     }
     await compteur.garder();
-    if (!envoye) return;
+    if (!envoye || horsLigne) return;
     try {
       await chargerTotaux();
     } on ErreurApi {
@@ -381,7 +615,7 @@ class Tournees extends ChangeNotifier {
     required double longitude,
     required bool urgent,
   }) => _changer(() async {
-    final tournee = _enCours ?? await _ouvrir();
+    final tournee = _serveur ?? await _ouvrir();
     final point = PointLivraison.lire(
       await api.envoyer(
         'POST',
@@ -394,7 +628,7 @@ class Tournees extends ChangeNotifier {
         },
       ),
     );
-    _remplacer(tournee.id, (t) => t.avec(points: [...t.points, point]));
+    await _remplacer(tournee.id, (t) => t.avec(points: [...t.points, point]));
   });
 
   Future<Tournee> _ouvrir() async {
@@ -409,9 +643,8 @@ class Tournees extends ChangeNotifier {
       if (ouverte == null) rethrow;
     }
     if (session == _session) {
-      _version++;
-      _enCours = ouverte;
       _chargee = true;
+      await _garder(ouverte);
     }
     return ouverte;
   }
@@ -432,7 +665,7 @@ class Tournees extends ChangeNotifier {
         },
       ),
     );
-    _remplacer(
+    await _remplacer(
       id,
       (t) => t.avec(
         points: [for (final p in t.points) p.id == recu.id ? recu : p],
@@ -448,7 +681,7 @@ class Tournees extends ChangeNotifier {
       '/tournees/$id/points/${point.id}',
     );
     final finie = etat is Map && etat['statut'] == 'ARCHIVEE';
-    _remplacer(
+    await _remplacer(
       id,
       (t) => finie
           ? null
@@ -460,32 +693,38 @@ class Tournees extends ChangeNotifier {
 
   /// Marque une livraison, ou annule un marquage (EF2.4). Rend vrai si c'était
   /// la dernière : la tournée est terminée (EF2.5).
-  Future<bool> marquer(PointLivraison point, StatutLivraison statut) =>
-      _changer(() async {
-        final id = _enCours!.id;
-        final etat = await api.envoyer(
-          'PUT',
-          '/tournees/$id/points/${point.id}/statut',
-          corps: {
-            'statut': statut.code,
-            'marqueLe': DateTime.now().toUtc().toIso8601String(),
-          },
-        );
-        final finie = etat is Map && etat['statut'] == 'ARCHIVEE';
-        _remplacer(
-          id,
-          (t) => finie
-              ? null
-              : t.avec(
-                  points: [
-                    for (final p in t.points)
-                      p.id == point.id ? p.marque(statut) : p,
-                  ],
-                ),
-        );
-        if (finie) await _solder(finie: true);
-        return finie;
-      });
+  ///
+  /// Le geste compte tout de suite ; sans réseau, il part plus tard (RG9).
+  Future<bool> marquer(PointLivraison point, StatutLivraison statut) async {
+    final marque = Marque(
+      tourneeId: _enCours!.id,
+      pointId: point.id,
+      statut: statut,
+      heure: DateTime.now(),
+    );
+    final ecriture = _marques.ajouter(marque);
+    _version++;
+    _montrer();
+    final finie = _enCours == null;
+    await ecriture;
+    if (!horsLigne) {
+      // Un réseau très lent ne retient pas le livreur.
+      await _envoyerMarques()
+          .then<void>((_) {})
+          .timeout(const Duration(seconds: 4), onTimeout: () {});
+    }
+    if (_refus.remove(marque) case final refus?) {
+      await charger().catchError((_) {}, test: (e) => e is ErreurApi);
+      throw refus;
+    }
+    if (_enCours == null && _serveur != null && aEnvoyer == 0) {
+      // Un colis ajouté depuis un autre téléphone : ce n'est pas fini.
+      await charger().catchError((_) {}, test: (e) => e is ErreurApi);
+    }
+    if (finie || _enCours == null) await _solder(finie: true);
+    _planifier();
+    return _enCours == null;
+  }
 
   /// Demande au serveur l'ordre de passage, depuis la position donnée (EF7.1).
   Future<void> calculer({
@@ -506,7 +745,7 @@ class Tournees extends ChangeNotifier {
     // Un colis marqué pendant le calcul : cette réponse est déjà dépassée.
     if (version != _version) await charger();
     _departCalcul = LatLng(latitude, longitude);
-    if (version == _version) _remplacer(id, (_) => recue);
+    if (version == _version) await _remplacer(id, (_) => recue);
   });
 
   Future<List<Lieu>> chercher(String texte) async => [
@@ -538,27 +777,35 @@ class Tournees extends ChangeNotifier {
   void oublier() {
     _version++;
     _session++;
+    _serveur = null;
     _enCours = null;
     _totaux = null;
     _chargee = false;
     _departCalcul = null;
-    compteur.oublierPosition();
+    _essai?.cancel();
+    // Les marquages restent : ils partiront à la prochaine connexion.
+    unawaited(Coffre.effacer(_cle));
+    unawaited(compteur.oublierPosition());
     notifyListeners();
   }
 
   static String _priorite(bool urgent) => urgent ? 'URGENT' : 'NON_URGENT';
 
-  void _remplacer(String id, Tournee? Function(Tournee) nouvelle) {
+  Future<void> _remplacer(
+    String id,
+    Tournee? Function(Tournee) nouvelle,
+  ) async {
     // La réponse arrive trop tard si le livreur s'est déconnecté entre-temps.
-    final actuelle = _enCours;
+    final actuelle = _serveur;
     if (actuelle == null || actuelle.id != id) return;
-    _version++;
-    _enCours = nouvelle(actuelle);
-    notifyListeners();
+    await _garder(nouvelle(actuelle));
   }
 
   Future<R> _changer<R>(Future<R> Function() action) async {
     try {
+      // Le serveur doit savoir ce qui est livré avant de calculer ou d'ouvrir
+      // une autre tournée.
+      if (await _envoyerMarques() case final panne?) throw panne;
       return await action();
     } on ErreurApi catch (e) {
       // Ce que le téléphone montre n'est plus ce que le serveur a gardé.

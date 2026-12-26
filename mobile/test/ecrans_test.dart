@@ -131,9 +131,13 @@ void main() {
         serveur.enPanne = true;
         await toucher(tester, 'Voiture');
         await controler(tester);
-        serveur.enPanne = false;
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
+        // Hors connexion, avec une livraison qui attend.
+        await toucher(tester, 'Absent');
+        await controler(tester);
+        serveur.enPanne = false;
+        await attendreEssai(tester);
         (GeolocatorPlatform.instance as FauxGps).couper();
         await tester.pumpAndSettle();
         await controler(tester);

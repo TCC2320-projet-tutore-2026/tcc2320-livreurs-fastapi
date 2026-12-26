@@ -194,6 +194,8 @@ class Compteur {
     if (_tournee == tournee) return;
     finir();
     _tournee = tournee;
+    // Crue terminée, puis rouverte : le total reprend où il en était.
+    _garde = _metres = (enAttente.remove(tournee) ?? 0) * 1000;
   }
 
   void finir() {

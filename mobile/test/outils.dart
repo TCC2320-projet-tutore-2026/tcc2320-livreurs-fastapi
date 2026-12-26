@@ -27,6 +27,9 @@ class FauxServeur {
   String? motif;
   bool enPanne = false;
 
+  /// Un Wi-Fi à péage répond à la place du serveur.
+  bool portail = false;
+
   /// La tournée du livreur, telle que le serveur la garde.
   Map<String, Object?>? tournee;
   int _numero = 0;
@@ -43,6 +46,9 @@ class FauxServeur {
   /// Retient la réponse du calcul tant qu'il n'est pas terminé.
   Completer<void>? calculRetenu;
   double? distanceRecue;
+
+  /// Les marquages enregistrés, dans l'ordre : colis, statut et heure.
+  final marquages = <(String, String, DateTime)>[];
 
   /// Le prochain marquage est enregistré, mais sa réponse se perd.
   bool reponsePerdue = false;
@@ -131,6 +137,7 @@ class FauxServeur {
     final chemin = '${demande.method} ${demande.url.path}';
     demandes.add(chemin);
     if (enPanne) throw http.ClientException('pas de réseau');
+    if (portail) return http.Response('<html>Payez ici</html>', 404);
     final corps = demande.body.isEmpty
         ? const <String, Object?>{}
         : jsonDecode(demande.body) as Map<String, Object?>;
@@ -262,6 +269,9 @@ class FauxServeur {
       distanceRecue = (corps['distanceParcourueKm']! as num).toDouble();
       return _json(200, {'statut': 'ARCHIVEE'});
     }
+    if (chemin.endsWith('/statut') && tournee != null) {
+      return _marquer(demande.url.pathSegments.reversed.elementAt(1), corps);
+    }
     if (tournee == null || tournee!['statut'] == 'ARCHIVEE') {
       return _erreur(
         404,
@@ -274,16 +284,6 @@ class FauxServeur {
       final reponse = _calculer(corps);
       await calculRetenu?.future;
       return reponse;
-    }
-    if (chemin.endsWith('/statut')) {
-      final id = demande.url.pathSegments.reversed.elementAt(1);
-      points.firstWhere((p) => p['id'] == id)['statut'] = corps['statut'];
-      _archiver();
-      if (reponsePerdue) {
-        reponsePerdue = false;
-        throw http.ClientException('réponse perdue');
-      }
-      return _json(200, tournee!);
     }
     if (chemin.endsWith('/points')) {
       points.add(
@@ -306,6 +306,31 @@ class FauxServeur {
     }
     point.addAll(corps);
     return _json(200, point);
+  }
+
+  /// Renvoyer le même statut ne change rien, même après l'archivage.
+  http.Response _marquer(String id, Map<String, Object?> corps) {
+    final point = points.where((p) => p['id'] == id).firstOrNull;
+    if (point == null) {
+      return _erreur(404, 'point_introuvable', 'Ce colis n’existe plus.');
+    }
+    if (point['statut'] != corps['statut']) {
+      if (tournee!['statut'] == 'ARCHIVEE') {
+        return _erreur(409, 'tournee_archivee', 'Cette tournée est terminée.');
+      }
+      point['statut'] = corps['statut'];
+      marquages.add((
+        point['libelleRepere']! as String,
+        corps['statut']! as String,
+        DateTime.parse(corps['marqueLe']! as String),
+      ));
+      _archiver();
+    }
+    if (reponsePerdue) {
+      reponsePerdue = false;
+      throw http.ClientException('réponse perdue');
+    }
+    return _json(200, tournee!);
   }
 
   void _archiver() {
@@ -502,13 +527,16 @@ class FauxGps extends GeolocatorPlatform {
 
 /// Une tuile vide, sans Internet.
 class SansTuiles extends TileProvider {
+  /// Combien de tuiles la carte a demandées.
+  static int demandees = 0;
+
   @override
-  ImageProvider getImage(TileCoordinates coordinates, TileLayer options) =>
-      MemoryImage(
-        base64Decode(
-          'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
-        ),
-      );
+  ImageProvider getImage(TileCoordinates coordinates, TileLayer options) {
+    demandees++;
+    return MemoryImage(
+      base64Decode('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'),
+    );
+  }
 }
 
 /// Démarre l'application comme `main()`.
@@ -531,6 +559,12 @@ Future<Compte> demarrerConnecte(
   await Compte(serveur.creerApi())
       .connecter('kossi@exemple.tg', 'mot-de-passe');
   return demarrer(tester, serveur);
+}
+
+/// Laisse passer un essai automatique de reconnexion.
+Future<void> attendreEssai(WidgetTester tester) async {
+  await tester.pump(const Duration(seconds: 16));
+  await tester.pumpAndSettle();
 }
 
 Future<void> chargerPolices() async {

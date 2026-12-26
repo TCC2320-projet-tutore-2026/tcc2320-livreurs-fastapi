@@ -15,6 +15,10 @@ const nomApplication = 'Livraisons';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (kReleaseMode) {
+    // La carte y écrit l'adresse des tuiles manquées, donc où est le livreur.
+    debugPrint = (_, {wrapWidth}) {};
+  }
   LicenseRegistry.addLicense(() async* {
     final texte = await rootBundle.loadString('fonts/OFL.txt');
     yield LicenseEntryWithLineBreaks(['Urbanist'], texte);
@@ -39,11 +43,19 @@ class _ApplicationState extends State<Application> {
   final _navigateur = GlobalKey<NavigatorState>();
   late final _tournees = Tournees(widget.compte.api);
   late _Etat _etat = _lireEtat();
+  late final AppLifecycleListener _cycle;
 
   @override
   void initState() {
     super.initState();
     widget.compte.addListener(_suivre);
+    _cycle = AppLifecycleListener(
+      onHide: _tournees.mettreEnPause,
+      onShow: _tournees.reprendre,
+    );
+    // Session finie pendant que l'application était fermée : rien ne reste pour
+    // le livreur suivant.
+    if (_etat == _Etat.deconnecte) _tournees.oublier();
     // Sans réseau, le profil gardé dans le téléphone suffit pour commencer.
     widget.compte.actualiser().catchError(
       (_) {},
@@ -54,6 +66,7 @@ class _ApplicationState extends State<Application> {
   @override
   void dispose() {
     widget.compte.removeListener(_suivre);
+    _cycle.dispose();
     _tournees.dispose();
     super.dispose();
   }

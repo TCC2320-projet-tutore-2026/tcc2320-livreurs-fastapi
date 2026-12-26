@@ -329,3 +329,40 @@ class Bandeau extends StatelessWidget {
     );
   }
 }
+
+/// Dit au livreur que l'application marche sans réseau, et ce qui attend (RG9).
+class HorsConnexion extends StatelessWidget {
+  const HorsConnexion(this.aEnvoyer, {super.key});
+
+  /// Livraisons marquées que le serveur n'a pas encore reçues.
+  final int aEnvoyer;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(20),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          spacing: 12,
+          children: [
+            const Icon(Icons.cloud_off, size: 22, color: Couleurs.discret),
+            Expanded(
+              child: Text(
+                switch (aEnvoyer) {
+                  0 => 'Hors connexion',
+                  1 => 'Hors connexion, 1 livraison à envoyer',
+                  _ => 'Hors connexion, $aEnvoyer livraisons à envoyer',
+                },
+                style: Theme.of(context).textTheme.bodyLarge
+                    ?.copyWith(fontWeight: FontWeight.w500),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}

@@ -26,6 +26,12 @@ class ErreurApi implements Exception {
 
   bool get horsConnexion => code == 'hors_connexion';
 
+  /// Notre serveur a bien lu la demande et la refuse : la renvoyer ne sert à
+  /// rien. Une page de Wi-Fi à péage ou un serveur en panne ne comptent pas.
+  bool get definitive =>
+      const {404, 409, 422}.contains(statut) &&
+      !const {'reponse_illisible', 'erreur'}.contains(code);
+
   // Sans le message : cette ligne peut finir dans le journal du téléphone.
   @override
   String toString() => 'ErreurApi($code, statut: $statut)';
@@ -45,6 +51,9 @@ class Api {
 
   /// Change quand le livreur se connecte, se déconnecte ou perd sa session.
   final connecte = ValueNotifier(false);
+
+  /// Vrai dès qu'une demande n'aboutit pas, faux dès qu'une réponse arrive.
+  final horsLigne = ValueNotifier(false);
 
   /// Message du serveur quand le compte est suspendu, `null` sinon (EF1.5).
   final suspension = ValueNotifier<String?>(null);
@@ -116,12 +125,14 @@ class Api {
           .then(http.Response.fromStream)
           .timeout(delai);
     } on TimeoutException {
+      horsLigne.value = true;
       throw const ErreurApi(
         'hors_connexion',
         'Le serveur met trop de temps à répondre. Vérifiez votre réseau, '
             'puis réessayez.',
       );
     } on Exception {
+      horsLigne.value = true;
       // Pas de réseau, serveur éteint, ou Wi-Fi qui intercepte la connexion.
       throw const ErreurApi(
         'hors_connexion',
@@ -129,6 +140,8 @@ class Api {
             'puis réessayez.',
       );
     }
+
+    horsLigne.value = false;
 
     // Une réponse à un ancien jeton ne dit rien de la session actuelle.
     final sessionActuelle = jeton != null && jeton == _jeton;

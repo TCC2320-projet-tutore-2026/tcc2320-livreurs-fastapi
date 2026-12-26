@@ -117,7 +117,9 @@ class _EcranMaTourneeState extends State<EcranMaTournee> {
   Widget build(BuildContext context) {
     final profil = Compte.de(context).profil;
     if (profil == null) return const Scaffold();
-    final tournee = Tournees.de(context).enCours;
+    final tournees = Tournees.de(context);
+    final tournee = tournees.enCours;
+    final horsLigne = tournees.horsLigne;
     final points = tournee?.points ?? const <PointLivraison>[];
     final aJour = tournee?.aJour(profil.engin) ?? true;
     final calculee = points.any((p) => p.rang != null || p.acces != null);
@@ -152,7 +154,7 @@ class _EcranMaTourneeState extends State<EcranMaTournee> {
                             ),
                           ),
                           TextButton(
-                            onPressed: _calculer,
+                            onPressed: horsLigne ? null : _calculer,
                             child: const Text('Calculer à nouveau'),
                           ),
                         ],
@@ -162,8 +164,10 @@ class _EcranMaTourneeState extends State<EcranMaTournee> {
                         texte: calculee
                             ? 'Calculer à nouveau'
                             : 'Calculer ma tournée',
-                        detail: '$restants colis, depuis votre position',
-                        action: _calculer,
+                        detail: horsLigne
+                            ? 'Dès le retour du réseau'
+                            : '$restants colis, depuis votre position',
+                        action: horsLigne ? null : _calculer,
                       ),
               ),
             ),
@@ -179,6 +183,10 @@ class _EcranMaTourneeState extends State<EcranMaTournee> {
                 controller: _defilement,
                 padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
                 children: [
+                  if (horsLigne) ...[
+                    HorsConnexion(tournees.aEnvoyer),
+                    const SizedBox(height: 14),
+                  ],
                   if (_probleme case final probleme?) _Avis(probleme),
                   if (calculee && !aJour)
                     _Avis((
@@ -269,14 +277,16 @@ class _BoutonCalcul extends StatelessWidget {
   final String? enCours;
   final String texte;
   final String detail;
-  final VoidCallback action;
+
+  /// `null` sans réseau.
+  final VoidCallback? action;
 
   @override
   Widget build(BuildContext context) {
     return FilledButton(
       style: FilledButton.styleFrom(
-        disabledBackgroundColor: Couleurs.vert,
-        disabledForegroundColor: Colors.white,
+        disabledBackgroundColor: enCours == null ? null : Couleurs.vert,
+        disabledForegroundColor: enCours == null ? null : Colors.white,
       ),
       onPressed: enCours == null ? action : null,
       child: enCours == null
