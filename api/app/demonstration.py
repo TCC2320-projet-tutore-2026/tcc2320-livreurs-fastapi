@@ -28,12 +28,14 @@ from app.enumerations import (
     StatutCompte,
     StatutLivraison,
     StatutTournee,
+    TypeDecision,
     TypeEngin,
     TypeSignalement,
 )
 from app.geographie import Position, distance_au_trace_m, distance_m
 from app.modeles import (
     Administrateur,
+    DecisionCompte,
     Itineraire,
     LieuRepere,
     Livreur,
@@ -63,6 +65,7 @@ LIVREURS = (
 )
 FAUX_SIGNALEUR = 6
 SUSPENDU = 7
+MOTIF = "Compte utilisé par plusieurs personnes"
 
 DEPART: Position = (6.1375, 1.2123)
 COLIS = (
@@ -262,11 +265,10 @@ def remplir(session: Session, maintenant: datetime) -> None:
     hasard = random.Random(2320)
     rues = _trouver(session, RUES)
     hachage = hacher_mot_de_passe(MOT_DE_PASSE)
-    session.add(
-        Administrateur(
-            nom="Groupe TCC2320", email=ADMINISTRATEUR, mot_de_passe_hache=hachage
-        )
+    administrateur = Administrateur(
+        nom="Groupe TCC2320", email=ADMINISTRATEUR, mot_de_passe_hache=hachage
     )
+    session.add(administrateur)
     livreurs = [
         Livreur(
             nom=nom,
@@ -293,7 +295,17 @@ def remplir(session: Session, maintenant: datetime) -> None:
             envoi.instant,
         )
     livreurs[SUSPENDU].statut_compte = StatutCompte.SUSPENDU
-    livreurs[SUSPENDU].motif_suspension = "Compte utilisé par plusieurs personnes"
+    livreurs[SUSPENDU].motif_suspension = MOTIF
+    session.add(
+        DecisionCompte(
+            livreur_id=livreurs[SUSPENDU].id,
+            administrateur_id=administrateur.id,
+            nom_administrateur=administrateur.nom,
+            type=TypeDecision.SUSPENSION,
+            motif=MOTIF,
+            prise_le=maintenant - timedelta(days=3),
+        )
+    )
 
     # Le centre de Lomé, pour des tournées vraisemblables.
     lieux = [

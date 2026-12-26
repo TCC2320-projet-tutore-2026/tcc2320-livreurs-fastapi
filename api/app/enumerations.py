@@ -30,6 +30,13 @@ class StatutLivraison(StrEnum):
     CLIENT_ABSENT = "CLIENT_ABSENT"
 
 
+class TypeDecision(StrEnum):
+    """Prise par un administrateur sur le compte d'un livreur."""
+
+    SUSPENSION = "SUSPENSION"
+    REACTIVATION = "REACTIVATION"
+
+
 class AccesPoint(StrEnum):
     """Constaté par le dernier calcul de la tournée."""
 

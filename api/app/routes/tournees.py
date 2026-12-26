@@ -295,9 +295,12 @@ def consulter_la_tournee_en_cours(
 def consulter_une_tournee(
     tournee_id: uuid.UUID, livreur: LivreurConnecte, session: SessionBase
 ) -> TourneeDetaillee:
-    return TourneeDetaillee.model_validate(
-        _tournee_du_livreur(session, livreur, tournee_id)
-    )
+    """Après douze mois, `points` est vide : les lieux ont été effacés."""
+    tournee = _tournee_du_livreur(session, livreur, tournee_id)
+    if any(point.libelle_repere is None for point in tournee.points):
+        etat = EtatTournee.model_validate(tournee).model_dump()
+        return TourneeDetaillee(**etat, points=[], itineraire=None)
+    return TourneeDetaillee.model_validate(tournee)
 
 
 @routeur.post(

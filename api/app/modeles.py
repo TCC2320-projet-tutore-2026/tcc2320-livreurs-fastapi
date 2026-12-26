@@ -32,6 +32,7 @@ from app.enumerations import (
     StatutLivraison,
     StatutSignalement,
     StatutTournee,
+    TypeDecision,
     TypeEngin,
     TypeSignalement,
 )
@@ -169,6 +170,24 @@ class Administrateur(Base):
     __table_args__ = (Index("uq_administrateur_email", func.lower(email), unique=True),)
 
 
+class DecisionCompte(Base):
+    """Qui a suspendu ou réactivé un compte, et quand."""
+
+    __tablename__ = "decision_compte"
+
+    id: Mapped[Identifiant]
+    livreur_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("livreur.id"), index=True)
+    # Vide si l'administrateur a été retiré depuis : son nom reste.
+    administrateur_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("administrateur.id", ondelete="SET NULL")
+    )
+    nom_administrateur: Mapped[str] = mapped_column(String(100))
+    type: Mapped[TypeDecision] = mapped_column(_choix(TypeDecision, "type"))
+    # Effacé à la fermeture du compte.
+    motif: Mapped[str | None] = mapped_column(String(500))
+    prise_le: Mapped[Maintenant]
+
+
 class Tournee(Base):
     __tablename__ = "tournee"
 
@@ -211,9 +230,10 @@ class PointLivraison(Base):
     tournee_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("tournee.id", ondelete="CASCADE"), index=True
     )
-    libelle_repere: Mapped[str] = mapped_column(String(200))
-    latitude: Mapped[float]
-    longitude: Mapped[float]
+    # Le lieu s'efface douze mois après la tournée, ou à la fermeture du compte.
+    libelle_repere: Mapped[str | None] = mapped_column(String(200))
+    latitude: Mapped[float | None]
+    longitude: Mapped[float | None]
     priorite: Mapped[PrioriteColis] = mapped_column(
         _choix(PrioriteColis, "priorite"), default=PrioriteColis.NON_URGENT
     )
@@ -229,6 +249,9 @@ class PointLivraison(Base):
 
     __table_args__ = (
         _position_valide(),
+        CheckConstraint(
+            "num_nulls(libelle_repere, latitude, longitude) IN (0, 3)", name="lieu"
+        ),
         CheckConstraint("rang_passage >= 1", name="rang_passage"),
     )
 
@@ -242,7 +265,7 @@ class Itineraire(Base):
         ForeignKey("tournee.id", ondelete="CASCADE"), unique=True
     )
     calcule_le: Mapped[Maintenant]
-    # Une étape par point, dans l'ordre de passage.
+    # Une étape par point, dans l'ordre de passage. Vidées en même temps que les lieux.
     trace_geo_json: Mapped[GeoJson]
     distance_km: Mapped[float]
     duree_min: Mapped[int]

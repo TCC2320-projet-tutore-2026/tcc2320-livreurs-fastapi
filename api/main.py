@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 
 from app.configuration import obtenir_configuration
+from app.conservation import entretien
 from app.erreurs import ReponseErreur, installer_gestion_erreurs
 from app.routes import (
     administrateurs,
@@ -19,6 +20,7 @@ from app.routes import (
 app = FastAPI(
     title="API d'optimisation des livraisons",
     version="0.1.0",
+    lifespan=entretien,
     responses={422: {"model": ReponseErreur, "description": "Données invalides"}},
 )
 installer_gestion_erreurs(app)

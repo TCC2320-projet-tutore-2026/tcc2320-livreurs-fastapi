@@ -13,11 +13,19 @@ from app.base import SessionBase
 from app.enumerations import (
     StatutCompte,
     StatutSignalement,
+    TypeDecision,
     TypeEngin,
     TypeSignalement,
 )
 from app.erreurs import ErreurApi, reponses_erreur
-from app.modeles import Livreur, Parametres, Route, Signalement
+from app.modeles import (
+    Administrateur,
+    DecisionCompte,
+    Livreur,
+    Parametres,
+    Route,
+    Signalement,
+)
 from app.routes.rues import Rue
 from app.schemas import Schema, Texte
 from app.securite import AdministrateurConnecte
@@ -58,6 +66,13 @@ class EtatCompte(Schema):
     id: uuid.UUID
     statut_compte: StatutCompte
     motif_suspension: str | None
+
+
+class Decision(Schema):
+    type: TypeDecision
+    motif: str | None
+    prise_le: datetime
+    nom_administrateur: str
 
 
 class Reglages(Schema):
@@ -131,15 +146,31 @@ def consulter_les_signalements_contredits(
     ]
 
 
+@routeur.get("/livreurs/{livreur_id}/decisions", responses=reponses_erreur(401, 404))
+def consulter_les_decisions(
+    livreur_id: uuid.UUID, _: AdministrateurConnecte, session: SessionBase
+) -> list[Decision]:
+    """Suspensions et réactivations du compte, de la plus récente à la plus ancienne."""
+    livreur = _livreur(session, livreur_id)
+    decisions = session.scalars(
+        select(DecisionCompte)
+        .where(DecisionCompte.livreur_id == livreur.id)
+        .order_by(DecisionCompte.prise_le.desc(), DecisionCompte.id)
+    )
+    return [Decision.model_validate(decision) for decision in decisions]
+
+
 @routeur.put("/livreurs/{livreur_id}/suspension", responses=reponses_erreur(401, 404))
 def suspendre(
     livreur_id: uuid.UUID,
     donnees: Suspension,
-    _: AdministrateurConnecte,
+    auteur: AdministrateurConnecte,
     session: SessionBase,
 ) -> EtatCompte:
     """Prend effet dès la prochaine demande du livreur (EF9.2, RG11)."""
-    livreur = _livreur(session, livreur_id)
+    livreur = _livreur(session, livreur_id, modifier=True)
+    if livreur.motif_suspension != donnees.motif:
+        _noter(session, livreur, auteur, TypeDecision.SUSPENSION, donnees.motif)
     livreur.statut_compte = StatutCompte.SUSPENDU
     livreur.motif_suspension = donnees.motif
     session.commit()
@@ -150,21 +181,43 @@ def suspendre(
     "/livreurs/{livreur_id}/suspension", responses=reponses_erreur(401, 404)
 )
 def reactiver(
-    livreur_id: uuid.UUID, _: AdministrateurConnecte, session: SessionBase
+    livreur_id: uuid.UUID, auteur: AdministrateurConnecte, session: SessionBase
 ) -> EtatCompte:
-    livreur = _livreur(session, livreur_id)
+    livreur = _livreur(session, livreur_id, modifier=True)
+    if livreur.statut_compte == StatutCompte.SUSPENDU:
+        _noter(session, livreur, auteur, TypeDecision.REACTIVATION)
     livreur.statut_compte = StatutCompte.ACTIF
     livreur.motif_suspension = None
     session.commit()
     return EtatCompte.model_validate(livreur)
 
 
-def _livreur(session: Session, livreur_id: uuid.UUID) -> Livreur:
-    livreur = session.scalar(
-        select(Livreur).where(
-            Livreur.id == livreur_id, Livreur.date_fermeture.is_(None)
+def _noter(
+    session: Session,
+    livreur: Livreur,
+    auteur: Administrateur,
+    decision: TypeDecision,
+    motif: str | None = None,
+) -> None:
+    """Une demande renvoyée deux fois ne compte qu'une fois : à l'appelant de vérifier."""
+    session.add(
+        DecisionCompte(
+            livreur_id=livreur.id,
+            administrateur_id=auteur.id,
+            nom_administrateur=auteur.nom,
+            type=decision,
+            motif=motif,
         )
     )
+
+
+def _livreur(
+    session: Session, livreur_id: uuid.UUID, *, modifier: bool = False
+) -> Livreur:
+    requete = select(Livreur).where(
+        Livreur.id == livreur_id, Livreur.date_fermeture.is_(None)
+    )
+    livreur = session.scalar(requete.with_for_update() if modifier else requete)
     if livreur is None:
         raise ErreurApi(404, "livreur_introuvable", "Ce compte n'existe pas.")
     return livreur

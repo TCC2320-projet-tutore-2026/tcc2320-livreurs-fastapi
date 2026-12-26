@@ -20,6 +20,7 @@ from app.enumerations import (
 from app.modeles import (
     Administrateur,
     CodeOtp,
+    DecisionCompte,
     Itineraire,
     LieuRepere,
     Livreur,
@@ -180,6 +181,10 @@ REFUS: dict[str, tuple[str, Creation]] = {
         "ck_point_livraison_position",
         lambda b: [point(b, latitude=91)],
     ),
+    "lieu à moitié effacé": (
+        "ck_point_livraison_lieu",
+        lambda b: [point(b, libelle_repere=None)],
+    ),
     "rang nul": ("ck_point_livraison_rang_passage", lambda b: [point(b, rang_passage=0)]),
     "deux itinéraires pour une tournée": (
         "uq_itineraire_tournee_id",
@@ -267,7 +272,10 @@ COLONNES_A_CHOIX = [
 def test_la_base_refuse_une_valeur_inconnue(
     session: Session, base: dict[str, Any], table: str, colonne: str
 ) -> None:
-    session.add_all([point(base), plage(base), signalement(base)])
+    decision = DecisionCompte(
+        livreur_id=base["livreur"].id, nom_administrateur="Ama", type="SUSPENSION"
+    )
+    session.add_all([point(base), plage(base), signalement(base), decision])
     session.flush()
     with pytest.raises(IntegrityError) as erreur:
         session.execute(text(f"UPDATE {table} SET {colonne} = 'INCONNU'"))
@@ -275,7 +283,7 @@ def test_la_base_refuse_une_valeur_inconnue(
 
 
 def test_toutes_les_colonnes_a_choix_sont_trouvees() -> None:
-    assert len(COLONNES_A_CHOIX) == 12
+    assert len(COLONNES_A_CHOIX) == 13
 
 
 @pytest.mark.parametrize("requete", ["DELETE FROM {}", "TRUNCATE {}"])

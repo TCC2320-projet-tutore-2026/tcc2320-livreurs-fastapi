@@ -19,6 +19,7 @@ from app.enumerations import (
 )
 from app.modeles import (
     Administrateur,
+    DecisionCompte,
     Itineraire,
     Livreur,
     PointLivraison,
@@ -199,6 +200,9 @@ def test_suspendre_puis_reactiver(
     reponse = client.put(chemin, headers=admin, json=corps)
     assert reponse.json()["statutCompte"] == "SUSPENDU"
 
+    # Un double envoi ne compte qu'une fois.
+    client.put(chemin, headers=admin, json=corps)
+
     refus = client.get("/moi", headers=livreur)
     assert (refus.status_code, refus.json()["code"]) == (403, "compte_suspendu")
     assert "Faux signalements répétés" in refus.json()["message"]
@@ -213,6 +217,45 @@ def test_suspendre_puis_reactiver(
     assert reponse.json()["motifSuspension"] is None
     assert client.get("/moi", headers=livreur).status_code == 200
     assert client.get("/administration/comptes-reperes", headers=admin).json() == []
+
+
+def test_chaque_decision_garde_son_auteur(
+    client: TestClient, session: Session, admin: dict[str, str], inscrire: Inscrire
+) -> None:
+    livreur = inscrire()
+    compte = f"/administration/livreurs/{identifiant(client, livreur)}"
+
+    def decisions() -> list[tuple[str, str | None, str]]:
+        reponse = client.get(f"{compte}/decisions", headers=admin)
+        return [
+            (d["type"], d["motif"], d["nomAdministrateur"]) for d in reponse.json()
+        ]
+
+    assert decisions() == []
+    # Rien à noter : le compte n'était pas suspendu.
+    client.delete(f"{compte}/suspension", headers=admin)
+    corps = {"motif": "Faux signalements"}
+    for _ in range(2):
+        client.put(f"{compte}/suspension", headers=admin, json=corps)
+    client.delete(f"{compte}/suspension", headers=admin)
+    # Dans un test, tout se passe dans la même transaction, donc à la même heure.
+    assert sorted(decisions()) == [
+        ("REACTIVATION", None, "Ama"),
+        ("SUSPENSION", "Faux signalements", "Ama"),
+    ]
+
+    # Le nom reste quand l'administrateur est retiré.
+    session.delete(session.scalars(select(Administrateur)).one())
+    session.commit()
+    session.expire_all()
+    traces = session.scalars(select(DecisionCompte)).all()
+    assert {(t.administrateur_id, t.nom_administrateur) for t in traces} == {(None, "Ama")}
+
+    # Fermer le compte efface le motif, qui peut parler de la personne.
+    corps = {"motDePasse": "mot-de-passe"}
+    assert client.post("/moi/fermeture", headers=livreur, json=corps).status_code == 204
+    session.expire_all()
+    assert [t.motif for t in traces] == [None, None]
 
 
 def test_suspension_refusee(

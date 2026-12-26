@@ -10,9 +10,10 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.base import SessionBase
+from app.conservation import effacer_les_lieux
 from app.enumerations import StatutTournee, TypeEngin
 from app.erreurs import ErreurApi, reponses_erreur
-from app.modeles import CodeOtp, Livreur, Tournee
+from app.modeles import CodeOtp, DecisionCompte, Livreur, Tournee
 from app.schemas import Email, Nom, NouveauMotDePasse, Schema
 from app.securite import (
     LivreurConnecte,
@@ -157,7 +158,10 @@ def modifier_consentement(
 def fermer_compte(
     donnees: Fermeture, livreur: LivreurConnecte, session: SessionBase
 ) -> None:
-    """Efface l'identité du livreur ; ses signalements restent, sans lien avec elle."""
+    """Efface l'identité du livreur, ses lieux et ses trajets.
+
+    Restent ses signalements et les chiffres de ses tournées, sans lien avec elle.
+    """
     email = livreur.email or ""
     refuser_si_trop_d_essais(session, email)
     if not mot_de_passe_correct(livreur.mot_de_passe_hache, donnees.mot_de_passe):
@@ -172,6 +176,12 @@ def fermer_compte(
             Tournee.livreur_id == livreur.id, Tournee.statut != StatutTournee.ARCHIVEE
         )
         .values(statut=StatutTournee.ARCHIVEE, date_fin=maintenant)
+    )
+    effacer_les_lieux(session, Tournee.livreur_id == livreur.id)
+    session.execute(
+        update(DecisionCompte)
+        .where(DecisionCompte.livreur_id == livreur.id)
+        .values(motif=None)
     )
     session.execute(delete(CodeOtp).where(CodeOtp.livreur_id == livreur.id))
     oublier_echecs(session, email)
