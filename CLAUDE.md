@@ -215,7 +215,7 @@ Paramètres modifiables par l'administrateur, à lire en base et jamais en dur :
 - La position n'est envoyée au serveur que pour un calcul ou un signalement. Pas de suivi en continu.
 - Fermeture d'un compte : effacer nom et email, garder les signalements sans lien avec l'identité.
 - Un compte administrateur ne se crée par aucune route publique : il faut la commande, ou un administrateur déjà connecté.
-- Ne jamais écrire dans les journaux un mot de passe, un jeton ou une position.
+- Ne jamais écrire dans les journaux un mot de passe, un jeton ou une position. Dans la version publiée du mobile, `debugPrint` est muet, car la carte y écrit l'adresse des tuiles manquées.
 
 ## Hors périmètre V1
 
@@ -256,6 +256,7 @@ Le même pour le web et le mobile, choisi par l'utilisateur. Pas encore de nom n
 - **Mobile, saisie d'une tournée** : la tournée s'ouvre côté API au premier colis ajouté. Un colis modifié garde sa place à l'écran jusqu'au prochain calcul. Pour changer l'endroit d'un colis, on le retire et on le rajoute. Rien de flottant ne doit cacher le bouton du bas.
 - **Mobile, navigation** (`lib/ecrans/navigation.dart`) : le recalcul automatique ne part que d'ici, quand la liste n'est pas ouverte par-dessus. Après un calcul réussi, 20 s avant un autre pour écart ; après un échec, une minute. Une position plus floue que `ecartMaxMetres` ne prouve pas un écart, ni la marche entre la rue et la porte du client. L'écran reste allumé (`wakelock_plus`). L'agrandissement des textes y est plafonné à 1,3, pour garder la carte visible.
 - **Mobile, marquage** : il s'annule par le message affiché, ou depuis la liste (« Remettre à livrer »), sauf le dernier colis, qui demande une confirmation.
+- **Mobile, hors connexion** (`lib/attente.dart`, `Tournees`) : un marquage s'écrit d'abord dans le téléphone, puis part ; `enCours` est ce que le serveur a dit, plus les marquages en attente. Les envois passent un par un, dans l'ordre, et avant tout autre changement ou calcul. Un marquage ne quitte la file que si le serveur l'a reçu ou refusé pour de bon (`ErreurApi.definitive`). `Api.horsLigne` change à chaque demande ; tant qu'il est vrai, un essai part toutes les 15 s, jamais en arrière-plan. La tournée gardée est chiffrée et s'efface à la déconnexion ; les marquages restent, sans nom ni position.
 - **Mobile, signalement** : il s'ouvre par-dessus la navigation. Pendant ce temps, la carte ne suit plus le livreur et aucun recalcul automatique ne part. La position envoyée est celle du livreur, pas celle du doigt. Sans réseau, rien n'est mis en attente. Quand le signalement est validé, la carte montre aussitôt la route écartée, mais le chemin ne change que si le livreur touche « Recalculer » (RG8).
 - **Mobile, tests** : `test/outils.dart` fournit `FauxServeur`, `FauxGps`, `demarrerConnecte()` et `toucher()`. `CarteLome.fabriquerTuiles` y remplace les tuiles d'Internet.
 - **Mobile, adresse de l'API** : trouvée seule pendant les essais ; sinon `--dart-define=API_URL=...`, obligatoire et en `https` pour une version publiée.
