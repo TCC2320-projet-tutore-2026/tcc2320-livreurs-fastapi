@@ -95,7 +95,9 @@ def boite_mail(monkeypatch: pytest.MonkeyPatch) -> list[EmailMessage]:
 @pytest.fixture
 def client(session: Session) -> Iterator[TestClient]:
     app.dependency_overrides[obtenir_session] = lambda: session
-    yield TestClient(app, raise_server_exceptions=False)
+    # Avec « with », toutes les requêtes d'un test partagent la même boucle : bien plus rapide.
+    with TestClient(app, raise_server_exceptions=False) as client:
+        yield client
     app.dependency_overrides.clear()
 
 
