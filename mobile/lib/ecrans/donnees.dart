@@ -23,6 +23,10 @@ void expliquerDonnees(BuildContext context) => _expliquer(
   context,
   'Vos données',
   const {
+    'Qui en est responsable':
+        // La loi demande une vraie adresse avant la publication.
+        'Le groupe TCC2320, qui a créé cette application. Notre adresse de '
+        'contact sera indiquée ici avant l’ouverture au public.',
     'À quoi elles servent':
         'À calculer vos tournées, à vous guider et à connaître l’état des '
         'routes. Elles ne sont ni vendues ni utilisées pour de la publicité.',
@@ -40,9 +44,11 @@ void expliquerDonnees(BuildContext context) => _expliquer(
         'Pour nommer un colis, un lieu suffit. N’écrivez ni le nom ni le '
         'numéro de téléphone d’un client.',
     'Combien de temps':
-        'Tant que votre compte est ouvert. Si vous le fermez, votre nom, '
-        'votre adresse email et votre mot de passe sont effacés aussitôt. '
-        'Vos tournées passées et vos signalements restent, sans votre nom.',
+        'Les lieux et les trajets de vos tournées s’effacent après 12 mois ; '
+        'leurs dates, colis et kilomètres restent. Si vous fermez votre '
+        'compte, votre nom, votre adresse email, votre mot de passe, vos '
+        'lieux et vos trajets sont effacés aussitôt. Vos signalements et les '
+        'chiffres de vos tournées restent, sans votre nom.',
     'Vos droits':
         'Vous corrigez votre nom et votre engin dans votre profil. Vous '
         'pouvez aussi nous demander une copie de vos données, leur '

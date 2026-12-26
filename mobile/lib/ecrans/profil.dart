@@ -220,9 +220,10 @@ class _FermetureState extends State<_Fermeture> with Envoi {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Text(
-          'Votre nom et votre adresse email seront effacés, et votre tournée en '
-          'cours arrêtée. Vos tournées passées et vos signalements restent, '
-          'sans votre nom. Impossible de revenir en arrière.',
+          'Votre nom, votre adresse email et les lieux de vos tournées seront '
+          'effacés, et votre tournée en cours arrêtée. Vos signalements et les '
+          'chiffres de vos tournées restent, sans votre nom. Impossible de '
+          'revenir en arrière.',
         ),
         const SizedBox(height: 16),
         Champ(

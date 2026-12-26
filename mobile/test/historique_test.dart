@@ -124,6 +124,18 @@ void main() {
     );
   });
 
+  testWidgets('après 12 mois, les chiffres restent sans les lieux', (
+    tester,
+  ) async {
+    final fin = DateTime(annee - 2, 3, 5, 11, 42);
+    serveur.passees.add(passee(1, fin)..['points'] = <Object?>[]);
+    await ouvrirHistorique(tester);
+    await toucher(tester, jour(fin));
+    expect(find.text('14,2'), findsOneWidget);
+    expect(find.textContaining('que 12 mois'), findsOneWidget);
+    expect(find.text('Dékon'), findsNothing);
+  });
+
   testWidgets('sans aucune tournée, on le dit', (tester) async {
     await ouvrirHistorique(tester);
     expect(

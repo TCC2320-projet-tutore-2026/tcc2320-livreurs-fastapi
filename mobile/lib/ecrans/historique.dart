@@ -164,7 +164,13 @@ class _EcranPasseeState extends State<_EcranPassee>
           '${km == null ? '. Kilomètres non reçus.' : ''}',
           style: Theme.of(context).textTheme.bodyMedium,
         ),
-        if (tournee != null)
+        if (tournee != null && tournee.points.isEmpty)
+          Text(
+            'Les lieux et le trajet de cette tournée sont effacés : nous ne '
+            'les gardons que 12 mois.',
+            style: Theme.of(context).textTheme.bodyMedium,
+          )
+        else if (tournee != null)
           _Lignes([for (final point in tournee.points) _LigneColis(point)]),
       ],
     );
