@@ -208,10 +208,10 @@ def test_voies_proches(valhalla: FauxValhalla) -> None:
             }
         ],
     )
-    voies = trouver_voies_proches(A, TypeEngin.MOTO, 50)
+    voies = trouver_voies_proches([A], TypeEngin.MOTO, 50)[0]
     assert voies == [(2, (6.1301, 1.22)), (1, (6.1302, 1.22))]
     valhalla.reponse = httpx.Response(200, json=[{"edges": None}])
-    assert trouver_voies_proches(A, TypeEngin.MOTO, 50) == []
+    assert trouver_voies_proches([A], TypeEngin.MOTO, 50) == [[]]
 
 
 @pytest.fixture

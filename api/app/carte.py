@@ -157,22 +157,34 @@ def tracer_chemins(
     ]
 
 
+type VoiesProches = list[tuple[int, Position]]
+
+
 def trouver_voies_proches(
-    position: Position, engin: TypeEngin, rayon_m: int
-) -> list[tuple[int, Position]]:
-    """Voies OpenStreetMap autour d'une position, de la plus proche à la plus lointaine.
+    positions: Sequence[Position], engin: TypeEngin, rayon_m: int
+) -> list[VoiesProches]:
+    """Voies OpenStreetMap autour de chaque position, de la plus proche à la plus lointaine.
 
     Chaque voie est donnée avec son point le plus proche de la position.
     """
     contenu = _demander(
         "/locate",
         {
-            "locations": [{**_lieux([position])[0], "radius": rayon_m}],
+            "locations": [{**lieu, "radius": rayon_m} for lieu in _lieux(positions)],
             "costing": PROFILS[engin],
         },
     )
+    return [
+        _trier_les_voies(position, lieu["edges"] or [], rayon_m)
+        for position, lieu in zip(positions, contenu, strict=True)
+    ]
+
+
+def _trier_les_voies(
+    position: Position, troncons: list[dict[str, Any]], rayon_m: int
+) -> VoiesProches:
     voies: dict[int, Position] = {}
-    for troncon in contenu[0]["edges"] or []:
+    for troncon in troncons:
         point = (troncon["correlated_lat"], troncon["correlated_lon"])
         connu = voies.get(troncon["way_id"])
         if connu is None or distance_m(position, point) < distance_m(position, connu):

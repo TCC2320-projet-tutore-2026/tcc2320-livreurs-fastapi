@@ -43,7 +43,7 @@ def trouver_la_rue_touchee(
 ) -> Rue:
     position = (donnees.latitude, donnees.longitude)
     refuser_hors_de_lome(position)
-    for voie, point in trouver_voies_proches(position, livreur.engin, RAYON_M):
+    for voie, point in trouver_voies_proches([position], livreur.engin, RAYON_M)[0]:
         morceaux = session.scalars(
             select(Route).where(Route.identifiant_externe.startswith(f"{voie}/"))
         ).all()

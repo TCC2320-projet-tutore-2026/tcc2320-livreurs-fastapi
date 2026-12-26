@@ -61,8 +61,9 @@ def test_rue_evitee() -> None:
 
 
 def test_voie_touchee() -> None:
-    voies = trouver_voies_proches(GARE, TypeEngin.MOTO, 50)
+    mer = (6.09, 1.25)
+    voies, au_large = trouver_voies_proches([GARE, mer], TypeEngin.MOTO, 50)
     assert voies
     distances = [distance_m(GARE, point) for _, point in voies]
     assert distances == sorted(distances)
-    assert trouver_voies_proches((6.09, 1.25), TypeEngin.MOTO, 50) == []
+    assert au_large == []
