@@ -50,6 +50,12 @@ class Telephone:
     def retirer(self, tournee: str, point: str) -> Response:
         return self.appeler("delete", f"/tournees/{tournee}/points/{point}")
 
+    def modifier(
+        self, tournee: str, point: str, libelle: str, priorite: str
+    ) -> Response:
+        corps = {"libelleRepere": libelle, "priorite": priorite}
+        return self.appeler("put", f"/tournees/{tournee}/points/{point}", corps)
+
     def lire(self, tournee: str) -> dict[str, Any]:
         reponse = self.appeler("get", f"/tournees/{tournee}")
         assert reponse.status_code == 200
@@ -137,6 +143,7 @@ def test_tournee_d_un_autre(
         autre.appeler("put", f"{chemin}/distance", {"distanceParcourueKm": 1}),
         autre.marquer(tournee, point),
         autre.retirer(tournee, point),
+        autre.modifier(tournee, point, "Volé", "URGENT"),
         autre.appeler("get", f"/tournees/{uuid4()}"),
     ):
         assert_refus(reponse, 404, "tournee_introuvable")
@@ -232,6 +239,28 @@ def test_retirer(telephone: Telephone) -> None:
     assert_refus(telephone.retirer(tournee, livre), 409, "point_deja_marque")
 
 
+def test_modifier(session: Session, telephone: Telephone) -> None:
+    tournee = telephone.creer()
+    point = telephone.ajouter(tournee)
+    telephone.ajouter(tournee)
+    session.execute(update(PointLivraison).values(rang_passage=1, acces="NORMAL"))
+
+    # Le nom ne change rien à l'ordre.
+    recu = telephone.modifier(tournee, point, " Chez Afi ", "URGENT").json()
+    assert (recu["libelleRepere"], recu["rangPassage"]) == ("Chez Afi", 1)
+
+    recu = telephone.modifier(tournee, point, "Chez Afi", "NON_URGENT").json()
+    assert recu["priorite"] == "NON_URGENT"
+    assert (recu["rangPassage"], recu["acces"]) == (None, None)
+    assert recu in telephone.lire(tournee)["points"]
+
+    assert telephone.modifier(tournee, point, "  ", "URGENT").status_code == 422
+    assert telephone.modifier(tournee, point, "Afi", "MOYEN").status_code == 422
+    telephone.marquer(tournee, point)
+    refus = telephone.modifier(tournee, point, "Chez Afi", "URGENT")
+    assert_refus(refus, 409, "point_deja_marque")
+
+
 def test_tournee_archivee_figee(telephone: Telephone) -> None:
     tournee = telephone.creer()
     point = telephone.ajouter(tournee)
@@ -246,6 +275,7 @@ def test_tournee_archivee_figee(telephone: Telephone) -> None:
     for reponse in (
         telephone.appeler("post", f"{chemin}/points", POINT),
         telephone.retirer(tournee, point),
+        telephone.modifier(tournee, point, "Dékon", "URGENT"),
     ):
         assert_refus(reponse, 409, "tournee_archivee")
     # La distance peut être renvoyée.

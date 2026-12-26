@@ -335,6 +335,18 @@ def test_tournee_modifiee_pendant_le_calcul(
     assert telephone.ordre() == [("A", 1), ("B", 2)]
 
 
+def test_priorite_changee_apres_le_calcul(telephone: Telephone) -> None:
+    telephone.ajouter("Près", 1)
+    loin = telephone.ajouter("Loin", 5)
+    telephone.calculer()
+    assert telephone.ordre() == [("Près", 1), ("Loin", 2)]
+    corps = {"libelleRepere": "Loin", "priorite": "URGENT"}
+    telephone.appeler("put", f"/tournees/{telephone.tournee}/points/{loin}", corps)
+    assert telephone.ordre() == [("Près", 1), ("Loin", None)]
+    telephone.calculer()
+    assert telephone.ordre() == [("Loin", 1), ("Près", 2)]
+
+
 def test_calcule_le(session: Session, telephone: Telephone) -> None:
     telephone.ajouter("A", 1)
     telephone.calculer()

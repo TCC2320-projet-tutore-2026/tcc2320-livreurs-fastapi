@@ -36,11 +36,21 @@ MARGE_ROUTES_ECARTEES_DEG = 0.01
 routeur = APIRouter(prefix="/tournees", tags=["Tournées"])
 
 
+Libelle = Annotated[Texte, Field(max_length=200)]
+
+
 class NouveauPoint(Schema):
-    libelle_repere: Annotated[Texte, Field(max_length=200)]
+    libelle_repere: Libelle
     latitude: Latitude
     longitude: Longitude
     priorite: PrioriteColis = PrioriteColis.NON_URGENT
+
+
+class ModificationPoint(Schema):
+    """Pour changer l'endroit, on retire le point et on en ajoute un autre."""
+
+    libelle_repere: Libelle
+    priorite: PrioriteColis
 
 
 class Marquage(Schema):
@@ -419,6 +429,33 @@ def ajouter_un_point(
         )
     point = PointLivraison(**donnees.model_dump())
     tournee.points.append(point)
+    session.commit()
+    return Point.model_validate(point)
+
+
+@routeur.put(
+    "/{tournee_id}/points/{point_id}", responses=reponses_erreur(401, 403, 404, 409)
+)
+def modifier_un_point(
+    tournee_id: uuid.UUID,
+    point_id: uuid.UUID,
+    donnees: ModificationPoint,
+    livreur: LivreurConnecte,
+    session: SessionBase,
+) -> Point:
+    """Changer la priorité retire le rang de passage jusqu'au prochain calcul."""
+    tournee = _tournee_du_livreur(session, livreur, tournee_id, modifier=True)
+    point = _point(tournee, point_id)
+    _refuser_si_archivee(tournee)
+    if point.statut != StatutLivraison.A_LIVRER:
+        raise ErreurApi(
+            409, "point_deja_marque", "Une livraison déjà marquée ne se modifie pas."
+        )
+    point.libelle_repere = donnees.libelle_repere
+    if point.priorite != donnees.priorite:
+        point.priorite = donnees.priorite
+        point.rang_passage = None
+        point.acces = None
     session.commit()
     return Point.model_validate(point)
 
