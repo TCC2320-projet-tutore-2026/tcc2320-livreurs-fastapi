@@ -1,0 +1,190 @@
+# Application d'optimisation des livraisons (Lomé)
+
+Application Android gratuite pour les livreurs de Lomé. Le livreur saisit ses points de livraison ; le serveur calcule l'ordre de passage et le chemin, colis urgents d'abord ; les signalements des livreurs (routes dégradées, embouteillages, voies interdites) corrigent les calculs suivants.
+
+Projet de groupe, mais une seule personne écrit le code : préférer les solutions simples, sans couche ni dépendance dont la V1 n'a pas besoin. Répondre en français.
+
+## Documents de référence
+
+Dans `docs/`. Le code cite leurs références (EF7.2, RG4...) quand une règle n'est pas évidente.
+
+- `analyse_systemique_*.pdf` : objectifs O1-O6, contraintes C1-C13, limites, sous-systèmes SS1-SS9.
+- `cahier_des_charges.pdf` : périmètre V1, exigences EF1.1-EF9.4, règles de gestion RG1-RG11.
+- `dossier_de_conception.pdf` : diagramme de classes (p. 6), statuts et paramètres (p. 10), base (p. 11), scénarios (p. 12-13). C'est la référence pour coder.
+
+Pour lire le texte, dans Git Bash : `pdftotext -layout -enc UTF-8 docs/<fichier>.pdf -`. Les diagrammes sont des images, absentes du texte extrait ; le modèle est recopié plus bas.
+
+En cas de contradiction, la section « Décisions prises » ci-dessous l'emporte, puis le dossier de conception, puis le cahier des charges. Signaler l'écart plutôt que trancher en silence.
+
+## Architecture
+
+| Dossier | Rôle | Technologie | Hébergement prévu |
+|---|---|---|---|
+| `api/` | Comptes, validation des signalements, calcul des tournées | Python 3.14, FastAPI, PostgreSQL | Render |
+| `mobile/` | Application du livreur, Android seulement | Flutter 3.50, Dart 3.14 | Google Play |
+| `web/` | Page d'administration, réservée au groupe | React 19, TypeScript 6, Vite 8 | Vercel |
+
+- Mobile et web ne parlent qu'à l'API, jamais à la base. Seule exception : le mobile charge le fond de carte directement auprès du service cartographique.
+- Tout calcul de tournée se fait sur le serveur (EF7.6). Le téléphone détecte l'écart au chemin et demande le recalcul.
+- `mobile/web/` ne sert qu'à tester dans un navigateur ; ce n'est pas une cible de livraison.
+
+## Commandes
+
+PowerShell, chaque bloc depuis la racine du dépôt.
+
+```powershell
+# API : http://127.0.0.1:8000, documentation sur /docs
+cd api
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+fastapi dev main.py
+
+# Web : http://localhost:5173 (pnpm uniquement, ni npm ni yarn)
+cd web
+pnpm install
+pnpm dev
+pnpm lint
+pnpm build        # vérifie aussi les types
+
+# Mobile
+cd mobile
+flutter pub get
+flutter run
+flutter analyze
+flutter test
+```
+
+- `requirements.txt` est un `pip freeze` : après l'ajout d'un paquet, lancer `pip freeze > requirements.txt` avec le venv activé.
+- Depuis l'émulateur Android, l'API locale s'atteint par `http://10.0.2.2:8000`, pas par `localhost`.
+- Avant de dire qu'une tâche est finie, lancer les vérifications de chaque partie modifiée.
+
+## Décisions prises
+
+Points que les documents laissent ouverts ou contradictoires.
+
+- **Carte : Valhalla + OpenStreetMap.** Valhalla tourne dans Docker et fournit temps et chemins, avec les profils moto et voiture. Tous les appels passent par un seul module de l'API. À vérifier par un essai avant de bâtir le moteur : que l'exclusion de routes fonctionne aussi dans le calcul de matrice, pas seulement d'itinéraire.
+- **Base : SQLAlchemy + Alembic.** Tout changement de schéma passe par une migration, qui ne perd jamais de signalement ni d'historique.
+- **« Route praticable » dépend de l'engin.** La déclaration lève l'état dégradé pour tous, mais l'interdiction seulement pour l'engin de son auteur. Enregistrer cet engin dans `enginConcerne` au moment du signalement, car le livreur peut en changer.
+- **Embouteillage** : les signalements concordent s'ils portent sur la même route, le même jour de la semaine et la même tranche d'une heure.
+- **Kilomètres parcourus** : le téléphone additionne la distance au fil de la tournée et n'envoie que le total à la fin (`distanceParcourueKm`), jamais la suite des positions. Sans réseau, ce total attend comme les statuts de livraison.
+- **Mot de passe oublié** : réinitialisation par un code OTP envoyé par email. Le code est haché en base, à usage unique, de courte durée et limité en nombre d'essais. La réponse de l'API est la même que l'email existe ou non.
+- **Envoi des emails : Gmail**, avec un compte dédié au projet, par `smtp.gmail.com` et un mot de passe d'application rangé dans `api/.env`. Tous les envois passent par un seul module de l'API (l'offre gratuite de Render bloque le SMTP, à revoir au déploiement).
+- **Dossier de conception** : l'OTP et sa table n'y figurent pas encore. La correction du document viendra plus tard ; la priorité est de finir l'application.
+
+**Pas de déploiement pour l'instant** : tout tourne en local. Ne pas proposer ni préparer d'hébergement tant que ce n'est pas demandé ; les questions de production (Valhalla, emails) se régleront à ce moment-là.
+
+## Modèle
+
+Chaque classe donne une table, sauf `MoteurOptimisation`, qui ne conserve rien. Identifiants en UUID, sauf `Parametres` (entier, une seule ligne).
+
+- `Livreur` : nom, email, motDePasseHache, engin, statutCompte, motifSuspension, consentementGPS, dateConsentement
+- `Administrateur` : nom, email, motDePasseHache
+- `Tournee` (livreur) : dateCreation, dateFin, statut, engin, distanceParcourueKm
+- `PointLivraison` (tournée) : libelleRepere, latitude, longitude, priorite, rangPassage, statut
+- `Itineraire` (tournée, 0 ou 1) : calculeLe, traceGeoJson, distanceKm, dureeMin
+- `Route` : identifiantExterne, nomVoie, traceGeoJson, etat, interditeMoto, interditeVoiture
+- `PlageEmbouteillage` (route) : jour, heureDebut, heureFin
+- `Signalement` (livreur, route) : type, enginConcerne, latitude, longitude, horodatage, statut
+- `Parametres` : voir le tableau plus bas
+
+| Type | Valeurs |
+|---|---|
+| TypeEngin | MOTO, VOITURE |
+| StatutCompte | ACTIF, SUSPENDU |
+| StatutTournee | EN_PREPARATION, EN_COURS, ARCHIVEE |
+| PrioriteColis | URGENT, NON_URGENT |
+| StatutLivraison | A_LIVRER, LIVRE, CLIENT_ABSENT |
+| EtatRoute | PRATICABLE, DEGRADEE |
+| TypeSignalement | ROUTE_DEGRADEE, EMBOUTEILLAGE, VOIE_INTERDITE, ROUTE_PRATICABLE |
+| StatutSignalement | EN_ATTENTE, VALIDE, LEVE, CONTREDIT |
+| JourSemaine | LUNDI à DIMANCHE |
+
+À garantir dans la base, pas seulement dans le code : email unique par livreur ; une seule tournée non archivée par livreur ; un seul itinéraire par tournée, remplacé à chaque recalcul ; `enginConcerne` obligatoire pour `VOIE_INTERDITE` ; aucune suppression de signalement.
+
+Paramètres modifiables par l'administrateur, à lire en base et jamais en dur :
+
+| Paramètre | Départ | Sens |
+|---|---|---|
+| seuilValidation | 3 | livreurs différents pour valider un signalement |
+| seuilReintegration | 2 | livreurs différents pour réintégrer une route (1 à 3) |
+| facteurPenalite | 1,5 | multiplie la durée d'un trajet embouteillé |
+| dureeArretMin | 5 | minutes par arrêt |
+| ecartMaxMetres | 50 | écart au chemin, constaté trois fois de suite, avant recalcul |
+
+## Règles métier à ne pas casser
+
+**Calcul de la tournée**
+- Tous les colis urgents d'abord, puis les autres. Dans chaque groupe, aller toujours au point atteint le plus vite depuis la position courante (RG2). Ne pas remplacer cette règle par une optimisation de la distance totale.
+- Exclure les routes dégradées et les voies interdites à l'engin du livreur, et seulement à cet engin (RG7).
+- Un embouteillage probable est une pénalité de temps, pas une exclusion : comparer la traversée au détour et garder le plus rapide (RG6).
+- Exemple à garder en test : A est à 6 min, mais 9 min avec l'embouteillage et 10 par le détour ; B est à 8 min. On va d'abord en B.
+- Point desservi seulement par une route dégradée : proposé avec un avertissement. Seulement par une voie interdite à l'engin : signalé inaccessible.
+- Service cartographique en panne : la tournée reste enregistrée et le livreur est averti.
+- Recalcul si un point est ajouté ou retiré, ou si le livreur s'écarte du chemin. Marquer une livraison ne change pas l'ordre.
+- La tournée est archivée quand toutes ses livraisons sont marquées.
+
+**Signalements**
+- On compte des livreurs différents, pas des signalements. La validation est automatique ; aucun écran ne permet de valider à la main.
+- Rien n'expire avec le temps (RG5) : un signalement change de statut et reste en base.
+- `LEVE` : la route a été réparée après validation, ses auteurs avaient raison. `CONTREDIT` : avant toute validation, `seuilValidation` livreurs ont déclaré la route praticable. Seuls les `CONTREDIT` font repérer un compte.
+- La suspension d'un compte est toujours décidée par un administrateur, avec un motif.
+
+**Hors connexion (RG9)**
+- La tournée tracée reste utilisable. Les statuts « livré » et « client absent » attendent le retour du réseau.
+- Ni recalcul ni signalement sans réseau ; les signalements ne sont pas mis en attente.
+
+**Accès et données personnelles (loi togolaise n° 2019-014)**
+- Vérifier à chaque requête que le compte est `ACTIF`.
+- Sans consentement à la géolocalisation : ni calcul, ni guidage, ni signalement. Le consentement peut être retiré.
+- La position n'est envoyée au serveur que pour un calcul ou un signalement. Pas de suivi en continu.
+- Fermeture d'un compte : effacer nom et email, garder les signalements sans lien avec l'identité.
+- Un compte administrateur ne se crée par aucune route publique.
+- Ne jamais écrire dans les journaux un mot de passe, un jeton ou une position.
+
+## Hors périmètre V1
+
+Ne pas ajouter : accès pour clients, commerçants ou entreprises ; autre ville que Lomé ; iOS ; créneaux horaires de livraison ; paiement ; guidage vocal ; vérification manuelle des signalements ; signalement de bugs dans l'application.
+
+## Écrans
+
+- **Mobile** : connexion et inscription, accueil, ma tournée, navigation, signalement (par-dessus la carte, quatre choix), historique. Viser des téléphones d'entrée de gamme, peu de saisie et peu de données mobiles.
+- **Web** : une seule page après connexion, trois rubriques : comptes repérés, paramètres, statistiques.
+
+## Conventions de code
+
+- Vocabulaire métier en français, avec les noms du modèle ci-dessus (`Tournee`, `PointLivraison`), sans accents dans les identifiants. Textes affichés en français.
+- `snake_case` en Python et en base ; `camelCase` en Dart, en TypeScript et dans le JSON de l'API.
+- Dates stockées en UTC avec fuseau (Lomé est à UTC+0 toute l'année).
+- **API** : types partout, schémas Pydantic en entrée et en sortie. La logique du moteur et de la validation reste dans des fonctions testables sans HTTP.
+- **Web** : `erasableSyntaxOnly` interdit les `enum` TypeScript, utiliser des unions de chaînes ; `verbatimModuleSyntax` impose `import type`.
+- **Mobile** : les widgets Material viennent de `package:material_ui/material_ui.dart`, pas de `package:flutter/material.dart`.
+- Tests obligatoires pour le moteur d'optimisation et la validation des signalements.
+- Secrets dans `api/.env`, jamais commité ; tenir à jour `api/.env.example`.
+
+## Git
+
+Deux branches, une seule personne.
+
+- `main` : branche principale, toujours fonctionnelle. Aucun commit direct.
+- `develop` : tout le développement se fait ici.
+- Quand un lot est terminé et vérifié, on fusionne `develop` dans `main` :
+
+```powershell
+git switch main
+git merge --no-ff develop
+git switch develop
+```
+
+Ne commiter, fusionner ou pousser que si c'est demandé.
+
+Commits en français, un sujet par commit, au format `type(portée): description` :
+
+- types : `feat`, `fix`, `refactor`, `test`, `docs`, `chore`
+- portées : `api`, `mobile`, `web` ; aucune portée si le commit touche tout le projet
+- description à l'infinitif, en minuscules, sans point final, 72 caractères au plus
+
+```
+feat(api): ajouter l'inscription du livreur
+fix(mobile): conserver la tournée tracée hors connexion
+test(api): couvrir le choix entre embouteillage et détour
+```

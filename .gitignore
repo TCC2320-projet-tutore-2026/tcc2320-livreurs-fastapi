@@ -1,0 +1,12 @@
+# Commun à tout le projet ; chaque dossier a aussi son propre .gitignore
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Éditeurs et système
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
