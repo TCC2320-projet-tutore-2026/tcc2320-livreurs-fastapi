@@ -1,0 +1,29 @@
+from typing import Annotated
+
+from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
+from pydantic.alias_generators import to_camel
+
+
+class Schema(BaseModel):
+    """Base des données échangées avec les applications : camelCase dans le JSON."""
+
+    model_config = ConfigDict(
+        alias_generator=to_camel,
+        populate_by_name=True,
+        from_attributes=True,
+        extra="forbid",
+    )
+
+
+def _sans_caractere_de_controle(texte: str) -> str:
+    if not texte.isprintable():
+        raise ValueError("Ce champ contient des caractères interdits.")
+    return texte
+
+
+# Texte d'une ligne saisi par un utilisateur, à compléter par une longueur maximale.
+Texte = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1),
+    AfterValidator(_sans_caractere_de_controle),
+]

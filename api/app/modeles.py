@@ -94,6 +94,30 @@ class Livreur(Base):
     )
 
 
+class SessionLivreur(Base):
+    """Connexion ouverte sur un téléphone. Supprimer la ligne déconnecte aussitôt."""
+
+    __tablename__ = "session_livreur"
+
+    # Seule l'empreinte est gardée : lire la base ne permet pas de se connecter.
+    jeton_hache: Mapped[str] = mapped_column(String(64), primary_key=True)
+    livreur_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("livreur.id", ondelete="CASCADE"), index=True
+    )
+    expire_le: Mapped[Instant]
+
+
+class EchecConnexion(Base):
+    """Mot de passe refusé, gardé quelques minutes pour limiter les essais."""
+
+    __tablename__ = "echec_connexion"
+
+    id: Mapped[Identifiant]
+    # Empreinte de l'email saisi, qu'un compte existe ou non.
+    email_hache: Mapped[str] = mapped_column(String(64), index=True)
+    horodatage: Mapped[Maintenant]
+
+
 class CodeOtp(Base):
     """Code envoyé par email pour changer un mot de passe oublié."""
 

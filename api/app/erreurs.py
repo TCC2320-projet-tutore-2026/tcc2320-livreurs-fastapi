@@ -22,11 +22,18 @@ class ReponseErreur(BaseModel):
 class ErreurApi(Exception):
     """Erreur prévue, à lever depuis n'importe quelle partie de l'API."""
 
-    def __init__(self, statut: int, code: str, message: str) -> None:
+    def __init__(
+        self,
+        statut: int,
+        code: str,
+        message: str,
+        entetes: dict[str, str] | None = None,
+    ) -> None:
         super().__init__(message)
         self.statut = statut
         self.code = code
         self.message = message
+        self.entetes = entetes
 
 
 ERREURS_HTTP = {
@@ -39,6 +46,8 @@ ERREURS_HTTP = {
 MESSAGES_VALIDATION = {
     "missing": "Ce champ est obligatoire.",
     "json_invalid": "Le contenu envoyé n'est pas du JSON valide.",
+    "extra_forbidden": "Ce champ n'existe pas.",
+    "enum": "Cette valeur n'est pas permise.",
     "string_type": "Ce champ doit être un texte.",
     "string_too_short": "Ce champ doit contenir au moins {min_length} caractère(s).",
     "string_too_long": "Ce champ doit contenir au plus {max_length} caractère(s).",
@@ -65,13 +74,16 @@ def _message_validation(erreur: dict[str, Any]) -> str:
     # Message écrit par nos propres validateurs (raise ValueError("...")).
     if isinstance(contexte.get("error"), ValueError):
         return str(contexte["error"])
+    # Seule la vérification des emails donne une raison, en anglais.
+    if "reason" in contexte:
+        return "Cette adresse email n'est pas valide."
     return MESSAGES_VALIDATION.get(erreur["type"], "Valeur invalide.").format(**contexte)
 
 
 def installer_gestion_erreurs(app: FastAPI) -> None:
     @app.exception_handler(ErreurApi)
     def erreur_prevue(_: Request, erreur: ErreurApi) -> JSONResponse:
-        return _repondre(erreur.statut, erreur.code, erreur.message)
+        return _repondre(erreur.statut, erreur.code, erreur.message, entetes=erreur.entetes)
 
     @app.exception_handler(HTTPException)
     def erreur_http(_: Request, erreur: HTTPException) -> JSONResponse:
