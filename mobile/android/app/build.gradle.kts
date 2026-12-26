@@ -1,7 +1,15 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// La clé de signature et son mot de passe restent hors du dépôt (voir mobile/README.md).
+val cle = Properties().apply {
+    val fichier = rootProject.file("key.properties")
+    if (fichier.exists()) fichier.inputStream().use { load(it) }
 }
 
 android {
@@ -15,7 +23,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
+        // Ne change plus après la première publication.
         applicationId = "com.tcc2320.mobile"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -29,11 +37,22 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("publication") {
+            if (!cle.isEmpty) {
+                storeFile = file(cle.getProperty("storeFile"))
+                storePassword = cle.getProperty("storePassword")
+                keyAlias = cle.getProperty("keyAlias")
+                keyPassword = cle.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Sans la clé, l'APK sort non signé, donc impossible à installer : jamais la clé
+            // d'essai, qui interdirait ensuite de mettre l'application à jour.
+            signingConfig = if (cle.isEmpty) null else signingConfigs.getByName("publication")
         }
     }
 }
