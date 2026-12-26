@@ -22,11 +22,16 @@ app = FastAPI(
     responses={422: {"model": ReponseErreur, "description": "Données invalides"}},
 )
 installer_gestion_erreurs(app)
+configuration = obtenir_configuration()
 # Les livreurs paient leurs données mobiles : un tracé se compresse très bien.
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[obtenir_configuration().web_url.rstrip("/")],
+    allow_origins=[
+        adresse.rstrip("/")
+        for adresse in (configuration.web_url, configuration.mobile_web_url)
+        if adresse
+    ],
     allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
     max_age=3600,

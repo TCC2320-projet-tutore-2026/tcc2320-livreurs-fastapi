@@ -172,4 +172,5 @@ def test_acces_depuis_un_navigateur(client: TestClient) -> None:
         return reponse.headers.get("access-control-allow-origin")
 
     assert demander("http://localhost:5173") == "http://localhost:5173"
+    assert demander("http://localhost:5174") == "http://localhost:5174"
     assert demander("https://ailleurs.example") is None
