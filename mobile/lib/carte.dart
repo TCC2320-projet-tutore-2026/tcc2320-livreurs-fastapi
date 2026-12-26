@@ -27,6 +27,8 @@ class CarteLome extends StatelessWidget {
     this.couches = const [],
     this.avecMention = true,
     this.toucher,
+    this.deplacer,
+    this.margeTuiles = 1,
   });
 
   final MapController? controleur;
@@ -36,6 +38,13 @@ class CarteLome extends StatelessWidget {
   /// d'un panneau qui la cacherait.
   final bool avecMention;
   final ValueChanged<LatLng>? toucher;
+
+  /// Le livreur a bougé la carte avec les doigts.
+  final VoidCallback? deplacer;
+
+  /// Tuiles chargées d'avance autour de l'écran. Zéro ménage les données quand
+  /// la carte avance toute seule.
+  final int margeTuiles;
 
   /// Remplacé dans les tests, qui ne vont pas sur Internet.
   @visibleForTesting
@@ -58,6 +67,9 @@ class CarteLome extends StatelessWidget {
         maxZoom: 19,
         backgroundColor: const Color(0xFFEEF0EC),
         onTap: toucher == null ? null : (_, position) => toucher!(position),
+        onPositionChanged: (_, geste) {
+          if (geste) deplacer?.call();
+        },
         cameraConstraint: CameraConstraint.containCenter(bounds: limitesCarte),
         // Le nord reste en haut : une rotation involontaire désoriente.
         interactionOptions: const InteractionOptions(
@@ -67,7 +79,7 @@ class CarteLome extends StatelessWidget {
         ),
       ),
       children: [
-        const _Tuiles(adresse: _adresse),
+        _Tuiles(adresse: _adresse, marge: margeTuiles),
         ...couches,
         if (avecMention)
           const Align(alignment: Alignment.bottomRight, child: MentionCarte()),
@@ -92,9 +104,10 @@ TileProvider tuilesEnCache({http.Client? client, String? dossier}) =>
     );
 
 class _Tuiles extends StatefulWidget {
-  const _Tuiles({required this.adresse});
+  const _Tuiles({required this.adresse, required this.marge});
 
   final String adresse;
+  final int marge;
 
   @override
   State<_Tuiles> createState() => _TuilesState();
@@ -108,6 +121,7 @@ class _TuilesState extends State<_Tuiles> {
   Widget build(BuildContext context) => TileLayer(
     urlTemplate: widget.adresse,
     maxNativeZoom: 19,
+    panBuffer: widget.marge,
     tileProvider: _fournisseur,
     // Une tuile manquée faute de réseau est redemandée quand on y revient.
     evictErrorTileStrategy: EvictErrorTileStrategy.notVisibleRespectMargin,

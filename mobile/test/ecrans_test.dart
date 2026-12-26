@@ -112,6 +112,17 @@ void main() {
         (GeolocatorPlatform.instance as FauxGps).allume = true;
         await toucher(tester, 'Calculer ma tournée');
         await controler(tester);
+        await toucher(tester, 'Démarrer');
+        await controler(tester);
+        await toucher(tester, 'Absent');
+        await controler(tester);
+        (GeolocatorPlatform.instance as FauxGps).couper();
+        await tester.pumpAndSettle();
+        await controler(tester);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        (GeolocatorPlatform.instance as FauxGps).allume = true;
+        await controler(tester);
         await toucher(tester, 'Assigamé');
         await controler(tester);
         await tester.tapAt(const Offset(160, 5));

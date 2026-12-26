@@ -7,6 +7,7 @@ import '../theme.dart';
 import '../tournee.dart';
 import 'ajouter_colis.dart';
 import 'ma_tournee.dart';
+import 'navigation.dart';
 import 'profil.dart';
 
 /// Accueil : la grande carte verte mène toujours à la tournée du moment.
@@ -182,7 +183,13 @@ class _CarteTournee extends StatelessWidget {
               : null,
         ),
         'Continuer',
-        () => ouvrir(context, const EcranMaTournee()),
+        () {
+          ouvrir(context, const EcranMaTournee());
+          // Déjà en route : la carte directement, la liste juste derrière.
+          if (commencee && tournee?.itineraire != null) {
+            ouvrir(context, const EcranNavigation());
+          }
+        },
       ),
     };
 

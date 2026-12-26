@@ -76,8 +76,14 @@ class EnTete extends StatelessWidget {
   );
 }
 
-Future<void> ouvrir(BuildContext context, Widget ecran) =>
-    Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ecran));
+Future<void> ouvrir(BuildContext context, Widget ecran) {
+  // Le message d'un écran cacherait les boutons du suivant.
+  ScaffoldMessenger.of(context).removeCurrentSnackBar();
+  return Navigator.push(
+    context,
+    MaterialPageRoute<void>(builder: (_) => ecran),
+  );
+}
 
 /// « 1 204 » : les milliers se lisent mieux séparés.
 String nombre(num valeur) => valeur.round().toString().replaceAllMapped(
@@ -93,6 +99,14 @@ String duree(int minutes) => minutes < 60
 /// « 6,8 km ».
 String distance(double km) =>
     '${km.toStringAsFixed(1).replaceFirst('.', ',')} km';
+
+/// « 650 m », « 6,8 km » : à moins d'un kilomètre, on compte en mètres.
+String distanceProche(double metres) =>
+    metres < 995 ? '${(metres / 10).round() * 10} m' : distance(metres / 1000);
+
+/// « 11 h 42 ».
+String heure(DateTime moment) =>
+    '${moment.hour} h ${'${moment.minute}'.padLeft(2, '0')}';
 
 /// Message court en bas de l'écran.
 void annoncer(BuildContext context, String message) =>

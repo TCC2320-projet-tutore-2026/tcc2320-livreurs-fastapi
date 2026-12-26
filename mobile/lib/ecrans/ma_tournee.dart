@@ -9,11 +9,15 @@ import '../theme.dart';
 import '../tournee.dart';
 import 'ajouter_colis.dart';
 import 'choix_priorite.dart';
+import 'navigation.dart';
 import 'profil.dart';
 
 /// Les colis de la tournée, puis leur ordre de passage (EF2.1 à EF2.3, EF7.1).
 class EcranMaTournee extends StatefulWidget {
-  const EcranMaTournee({super.key});
+  const EcranMaTournee({super.key, this.enRoute = false});
+
+  /// Ouvert par-dessus la navigation, qui recalcule d'elle-même au retour.
+  final bool enRoute;
 
   @override
   State<EcranMaTournee> createState() => _EcranMaTourneeState();
@@ -103,7 +107,8 @@ class _EcranMaTourneeState extends State<EcranMaTournee> {
     final message = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => _FeuillePoint(point),
+      builder: (_) =>
+          point.aLivrer ? _FeuillePoint(point) : _FeuilleMarque(point),
     );
     if (message != null && mounted) annoncer(context, message);
   }
@@ -120,23 +125,46 @@ class _EcranMaTourneeState extends State<EcranMaTournee> {
 
     return Scaffold(
       // Ici, les messages courts passent au-dessus du bouton.
-      bottomNavigationBar: restants == 0
+      bottomNavigationBar: restants == 0 && !widget.enRoute
           ? null
           : SafeArea(
               top: false,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-                child: _BoutonCalcul(
-                  enCours: _calcul,
-                  refaire: calculee && aJour,
-                  texte: calculee
-                      ? 'Calculer à nouveau'
-                      : 'Calculer ma tournée',
-                  detail:
-                      '$restants colis, depuis votre '
-                      'position',
-                  action: _calculer,
-                ),
+                child: widget.enRoute
+                    ? FilledButton(
+                        onPressed: () => Navigator.pop(context),
+                        child: const Text('Retour à la carte'),
+                      )
+                    : _calcul == null && calculee && aJour
+                    ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 4,
+                        children: [
+                          FilledButton(
+                            onPressed: () =>
+                                ouvrir(context, const EcranNavigation()),
+                            child: Text(
+                              points.any((p) => !p.aLivrer)
+                                  ? 'Reprendre la route'
+                                  : 'Démarrer',
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: _calculer,
+                            child: const Text('Calculer à nouveau'),
+                          ),
+                        ],
+                      )
+                    : _BoutonCalcul(
+                        enCours: _calcul,
+                        texte: calculee
+                            ? 'Calculer à nouveau'
+                            : 'Calculer ma tournée',
+                        detail: '$restants colis, depuis votre position',
+                        action: _calculer,
+                      ),
               ),
             ),
       body: Column(
@@ -153,10 +181,12 @@ class _EcranMaTourneeState extends State<EcranMaTournee> {
                 children: [
                   if (_probleme case final probleme?) _Avis(probleme),
                   if (calculee && !aJour)
-                    const _Avis((
-                      message:
-                          'Votre tournée a changé. Calculez à nouveau pour '
-                          'mettre l’ordre à jour.',
+                    _Avis((
+                      message: widget.enRoute
+                          ? 'Votre tournée a changé. L’ordre se met à jour '
+                                'tout seul au retour sur la carte.'
+                          : 'Votre tournée a changé. Calculez à nouveau pour '
+                                'mettre l’ordre à jour.',
                       bouton: null,
                       action: null,
                     ), alerte: false)
@@ -231,30 +261,22 @@ class _BoutonAjouter extends StatelessWidget {
 class _BoutonCalcul extends StatelessWidget {
   const _BoutonCalcul({
     required this.enCours,
-    required this.refaire,
     required this.texte,
     required this.detail,
     required this.action,
   });
 
   final String? enCours;
-
-  /// L'ordre est déjà bon : le bouton reste, mais plus discret.
-  final bool refaire;
   final String texte;
   final String detail;
   final VoidCallback action;
 
   @override
   Widget build(BuildContext context) {
-    final fond = refaire && enCours == null ? Colors.white : Couleurs.vert;
-    final encre = refaire && enCours == null ? Couleurs.encre : Colors.white;
     return FilledButton(
       style: FilledButton.styleFrom(
-        backgroundColor: fond,
-        foregroundColor: encre,
-        disabledBackgroundColor: fond,
-        disabledForegroundColor: encre,
+        disabledBackgroundColor: Couleurs.vert,
+        disabledForegroundColor: Colors.white,
       ),
       onPressed: enCours == null ? action : null,
       child: enCours == null
@@ -419,9 +441,9 @@ class _LignePoint extends StatelessWidget {
       _ => null,
     };
     return Semantics(
-      button: point.aLivrer,
+      button: true,
       child: InkWell(
-        onTap: point.aLivrer ? ouvrir : null,
+        onTap: ouvrir,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
           child: Row(
@@ -555,6 +577,58 @@ class _PastilleUrgent extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    ),
+  );
+}
+
+/// Reprendre un colis marqué par erreur, ou dont le client a rappelé.
+class _FeuilleMarque extends StatefulWidget {
+  const _FeuilleMarque(this.point);
+
+  final PointLivraison point;
+
+  @override
+  State<_FeuilleMarque> createState() => _FeuilleMarqueState();
+}
+
+class _FeuilleMarqueState extends State<_FeuilleMarque> with Envoi {
+  Future<void> _reprendre() async {
+    final tournees = Tournees.de(context);
+    final fait = await envoyer(
+      () => tournees.marquer(widget.point, StatutLivraison.aLivrer),
+    );
+    if (!fait || !mounted) return;
+    Navigator.pop(context, '${widget.point.libelle} est de nouveau à livrer.');
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            widget.point.libelle,
+            style: Theme.of(context).textTheme.titleLarge
+                ?.copyWith(fontSize: 20),
+          ),
+          Text(
+            widget.point.statut == StatutLivraison.livre
+                ? 'Livré'
+                : 'Client absent',
+            style: Theme.of(context).textTheme.bodyLarge,
+          ),
+          const SizedBox(height: 20),
+          MessageErreur(erreur),
+          BoutonEnvoi(
+            texte: 'Remettre à livrer',
+            enCours: enCours,
+            action: _reprendre,
+          ),
+        ],
       ),
     ),
   );
