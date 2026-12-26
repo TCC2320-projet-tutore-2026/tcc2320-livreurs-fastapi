@@ -94,13 +94,23 @@ Points que les documents laissent ouverts ou contradictoires.
 
 **Pas de déploiement pour l'instant** : tout tourne en local. Ne pas proposer ni préparer d'hébergement tant que ce n'est pas demandé ; les questions de production (Valhalla, emails) se régleront à ce moment-là.
 
+### Le moteur (`app/moteur.py`)
+
+- `calculer()` ne connaît ni HTTP ni la base : elle reçoit le départ, les arrêts et le `Terrain` lu par `lire_terrain()`. Les tests (`test_moteur.py`) la font tourner sur de petites villes imaginaires, dont 40 au hasard comparées à un calcul naïf.
+- **Embouteillage** : la pénalité s'applique à tout le trajet entre deux arrêts, comme dans l'exemple du dossier (6 min deviennent 9). On compare ce temps à celui d'un trajet qui évite toutes les rues engorgées à l'heure estimée du départ de l'étape.
+- **Desserte** : une rue dessert un point si elle est la plus proche, ou à moins de 20 m de plus que la plus proche. S'il n'y a que des rues dégradées, ou s'il faut en traverser une, le point reste dans l'ordre avec l'accès `ROUTE_DEGRADEE`. S'il n'y a que des voies interdites, il est `INACCESSIBLE`, sans rang.
+- **Itinéraire** : `traceGeoJson` est une `FeatureCollection`, une ligne par étape, avec `pointId`, `distanceKm`, `dureeMin` et `embouteillage`. `dureeMin` de l'itinéraire compte les trajets, les pénalités et tous les arrêts.
+- Le calcul se fait hors transaction ; si la tournée a changé entre-temps, l'API répond 409 `tournee_modifiee` et le téléphone redemande.
+- Un calcul reprend l'engin du profil. Les colis déjà marqués gardent leur ordre et passent devant.
+- Temps mesurés pour 30 points : 3 s sans signalement, 4 à 5 s avec une centaine de rues signalées, 8 à 10 s avec 500.
+
 ### Ce qu'on sait de Valhalla
 
 Mesuré à l'étape 2, version 3.9.3, carte du Togo.
 
 - `exclude_locations` évite une rue aussi bien dans la matrice (`/sources_to_targets`) que dans l'itinéraire (`/route`). Un point n'exclut qu'un tronçon entre deux carrefours : pour écarter une rue entière, donner un point au milieu de chacun de ses tronçons.
 - `valhalla/reglages.json` est nécessaire : il porte la limite d'exclusions de 50 à 1000, et sans `allow_second_pass` la matrice renvoie des temps vides vers les points situés sur une voie privée.
-- Destination sur une rue écartée : Valhalla y termine parfois quand même son trajet, ou répond qu'aucun chemin n'existe. C'est à notre moteur de le détecter pour avertir ou signaler le point inaccessible.
+- Destination sur une rue écartée : dans 85 % des cas, Valhalla y arrive quand même par le bout, sans le dire ; sinon il répond qu'aucun chemin n'existe. Le moteur regarde donc lui-même quelles rues desservent le point.
 - Écarter une rue donne parfois un trajet un peu plus rapide, car Valhalla optimise un coût et pas seulement le temps. Ne pas supposer que le détour est toujours plus long.
 - Embouteillages : comparer deux matrices, avec et sans les rues engorgées écartées.
 - Rechargé et mesuré à l'étape 7 : 524 rues écartées sur 524 ont été évitées, et toutes les rues empruntées dans la zone sont dans notre table. Dans 4 % des cas, la matrice et l'itinéraire donnent des durées qui diffèrent de plus de 10 %.
@@ -115,7 +125,7 @@ Chaque classe donne une table, sauf `MoteurOptimisation`, qui ne conserve rien. 
 - `Livreur` : nom, email, motDePasseHache, engin, statutCompte, motifSuspension, consentementGPS, dateConsentement, dateFermeture
 - `Administrateur` : nom, email, motDePasseHache
 - `Tournee` (livreur) : dateCreation, dateFin, statut, engin, distanceParcourueKm
-- `PointLivraison` (tournée) : libelleRepere, latitude, longitude, priorite, rangPassage, statut, ajouteLe
+- `PointLivraison` (tournée) : libelleRepere, latitude, longitude, priorite, rangPassage, acces, statut, ajouteLe
 - `Itineraire` (tournée, 0 ou 1) : calculeLe, traceGeoJson, distanceKm, dureeMin
 - `Route` : identifiantExterne, nomVoie, traceGeoJson, etat, interditeMoto, interditeVoiture
 - `PlageEmbouteillage` (route) : jour, heureDebut, heureFin
@@ -126,7 +136,7 @@ Chaque classe donne une table, sauf `MoteurOptimisation`, qui ne conserve rien. 
 - `EchecConnexion` : emailHache, horodatage
 - `LieuRepere` : identifiantExterne, nom, nomRecherche (minuscules, sans accents), categorie, latitude, longitude
 
-`CodeOtp`, `SessionLivreur`, `EchecConnexion`, `LieuRepere`, `Livreur.dateFermeture` et `PointLivraison.ajouteLe` (ordre de saisie, avant tout calcul) ne figurent pas dans le dossier de conception. Un compte fermé garde sa ligne, avec nom, email et mot de passe vidés.
+`CodeOtp`, `SessionLivreur`, `EchecConnexion`, `LieuRepere`, `Livreur.dateFermeture`, `PointLivraison.ajouteLe` (ordre de saisie, avant tout calcul) et `PointLivraison.acces` (constaté par le dernier calcul) ne figurent pas dans le dossier de conception. Un compte fermé garde sa ligne, avec nom, email et mot de passe vidés.
 
 | Type | Valeurs |
 |---|---|
@@ -135,6 +145,7 @@ Chaque classe donne une table, sauf `MoteurOptimisation`, qui ne conserve rien. 
 | StatutTournee | EN_PREPARATION, EN_COURS, ARCHIVEE |
 | PrioriteColis | URGENT, NON_URGENT |
 | StatutLivraison | A_LIVRER, LIVRE, CLIENT_ABSENT |
+| AccesPoint | NORMAL, ROUTE_DEGRADEE, INACCESSIBLE |
 | EtatRoute | PRATICABLE, DEGRADEE |
 | TypeSignalement | ROUTE_DEGRADEE, EMBOUTEILLAGE, VOIE_INTERDITE, ROUTE_PRATICABLE |
 | StatutSignalement | EN_ATTENTE, VALIDE, LEVE, CONTREDIT |
@@ -200,7 +211,7 @@ Ne pas ajouter : accès pour clients, commerçants ou entreprises ; autre ville 
 - Dates stockées en UTC avec fuseau (Lomé est à UTC+0 toute l'année).
 - **API, organisation** : `main.py` assemble l'application ; `app/routes/` contient un fichier par domaine, `app/base.py` la session (`SessionBase`), `app/modeles.py` les tables, `app/enumerations.py` les types et statuts, `app/configuration.py` les réglages. Dans les tests, utiliser les fixtures `client` et `session`, annulées après chaque test, et `inscrire()`, qui crée un livreur connecté. Valhalla y est remplacé par un faux (`test_carte.py`) ; `test_carte_reelle.py` parle au vrai et s'ignore s'il est éteint.
 - **API, erreurs** : lever `ErreurApi(statut, code, message)`. Toute erreur sort sous la forme `{code, message, champs}`, en français (`app/erreurs.py`).
-- **API, accès** : toute route demande `LivreurConnecte` (`app/securite.py`), qui refuse aussi un compte suspendu. Une route volontairement ouverte s'ajoute à `ROUTES_OUVERTES` dans `api/tests/test_comptes.py`, sinon un test échoue. Le jeton est une valeur aléatoire dont seule l'empreinte est en base, valable 30 jours et prolongée à l'usage.
+- **API, accès** : toute route demande `LivreurConnecte` (`app/securite.py`), qui refuse aussi un compte suspendu, ou `LivreurLocalise` si elle reçoit la position du livreur : elle exige en plus le consentement. Une route volontairement ouverte s'ajoute à `ROUTES_OUVERTES` dans `api/tests/test_comptes.py`, sinon un test échoue. Le jeton est une valeur aléatoire dont seule l'empreinte est en base, valable 30 jours et prolongée à l'usage.
 - **API, données d'un livreur** : filtrer toujours sur `livreur_id` ; ce qui est à un autre répond 404, comme s'il n'existait pas. Toute modification d'une tournée passe par `_tournee_du_livreur(..., modifier=True)`, qui la verrouille.
 - **API, positions** : couples `(latitude, longitude)` partout dans le code, `[longitude, latitude]` seulement dans le GeoJSON. Une position reçue passe dans le corps d'un POST, jamais dans l'adresse, que le serveur écrit dans son journal.
 - **API, limites d'essais** : appeler `verrouiller_email` avant de compter, sinon des demandes simultanées contournent la limite.
