@@ -1,0 +1,155 @@
+import 'package:flutter_map/flutter_map.dart';
+import 'package:http/http.dart' as http;
+import 'package:latlong2/latlong.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'theme.dart';
+
+/// Le centre-ville, assez au nord pour ne pas remplir l'écran de mer.
+const centreLome = LatLng(6.1450, 1.2228);
+
+/// Rectangle autour de `ZONE_LOME` (`api/app/geographie.py`), qui seule décide
+/// si un point est accepté.
+final limitesCarte = LatLngBounds(
+  const LatLng(6.10, 1.07),
+  const LatLng(6.35, 1.40),
+);
+
+/// Fond de carte OpenStreetMap, avec par-dessus les [couches] de l'écran.
+///
+/// Règles du service (operations.osmfoundation.org/policies/tiles) : se nommer,
+/// laisser la mention des auteurs visible, et ne jamais télécharger la carte à
+/// l'avance. Seules les zones déjà regardées restent dans le téléphone.
+class CarteLome extends StatelessWidget {
+  const CarteLome({
+    super.key,
+    this.controleur,
+    this.couches = const [],
+    this.basLibre = 0,
+    this.fournisseurTuiles,
+  });
+
+  final MapController? controleur;
+  final List<Widget> couches;
+
+  /// Hauteur cachée en bas par un panneau : la mention des auteurs passe au-dessus.
+  final double basLibre;
+
+  /// Remplacé dans les tests, qui ne vont pas sur Internet.
+  final TileProvider? fournisseurTuiles;
+
+  static const _adresse = String.fromEnvironment(
+    'CARTE_URL',
+    defaultValue: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  );
+
+  @override
+  Widget build(BuildContext context) => FlutterMap(
+    mapController: controleur,
+    options: MapOptions(
+      initialCenter: centreLome,
+      initialZoom: 14,
+      minZoom: 11,
+      maxZoom: 19,
+      backgroundColor: const Color(0xFFEEF0EC),
+      cameraConstraint: CameraConstraint.containCenter(bounds: limitesCarte),
+      // Le nord reste en haut : une rotation involontaire désoriente.
+      interactionOptions: const InteractionOptions(
+        flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+      ),
+    ),
+    children: [
+      _Tuiles(adresse: _adresse, fournisseur: fournisseurTuiles),
+      ...couches,
+      Align(
+        alignment: Alignment.bottomRight,
+        child: Padding(
+          padding: EdgeInsets.only(bottom: basLibre),
+          child: const MentionCarte(),
+        ),
+      ),
+    ],
+  );
+}
+
+/// Tuiles téléchargées une fois, puis relues dans le téléphone.
+///
+/// Sans durée choisie, la carte déjà vue disparaît dès que le réseau est coupé.
+/// Le serveur permet de réutiliser une tuile pendant 7 jours.
+TileProvider tuilesEnCache({http.Client? client, String? dossier}) =>
+    NetworkTileProvider(
+      httpClient: client,
+      headers: {'User-Agent': 'com.tcc2320.mobile/0.1.0'},
+      cachingProvider: BuiltInMapCachingProvider.getOrCreateInstance(
+        cacheDirectory: dossier,
+        overrideFreshAge: const Duration(days: 7),
+        maxCacheSize: 100 * 1000 * 1000,
+      ),
+    );
+
+class _Tuiles extends StatefulWidget {
+  const _Tuiles({required this.adresse, this.fournisseur});
+
+  final String adresse;
+  final TileProvider? fournisseur;
+
+  @override
+  State<_Tuiles> createState() => _TuilesState();
+}
+
+class _TuilesState extends State<_Tuiles> {
+  // Gardé d'un affichage à l'autre, pour ne pas rouvrir les connexions.
+  late final TileProvider _fournisseur = widget.fournisseur ?? tuilesEnCache();
+
+  @override
+  Widget build(BuildContext context) => TileLayer(
+    urlTemplate: widget.adresse,
+    maxNativeZoom: 19,
+    tileProvider: _fournisseur,
+    // Une tuile manquée faute de réseau est redemandée quand on y revient.
+    evictErrorTileStrategy: EvictErrorTileStrategy.notVisibleRespectMargin,
+  );
+}
+
+/// Mention obligatoire des auteurs de la carte, à ne jamais recouvrir.
+class MentionCarte extends StatelessWidget {
+  const MentionCarte({super.key});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('À propos de la carte'),
+          content: const SelectableText(
+            'Carte et données © les contributeurs d’OpenStreetMap, '
+            'sous licence ODbL.\n\n'
+            'Droits : openstreetmap.org/copyright\n'
+            'Corriger une erreur : openstreetmap.org/fixthemap',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => showLicensePage(context: context),
+              child: const Text('Licences'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Fermer'),
+            ),
+          ],
+        ),
+      ),
+      child: Container(
+        color: Colors.white.withValues(alpha: 0.85),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: const Text(
+          '© OpenStreetMap',
+          style: TextStyle(fontSize: 12, color: Couleurs.encre),
+        ),
+      ),
+    ),
+  );
+}
