@@ -38,6 +38,14 @@ fastapi dev main.py
 
 L'API tourne sur http://127.0.0.1:8000 et sa documentation sur http://127.0.0.1:8000/docs. http://127.0.0.1:8000/sante dit si elle joint bien la base.
 
+Montrer l'application avec des données inventées (huit livreurs, leurs tournées et leurs signalements) :
+
+```powershell
+python -m app.demonstration          # --neuve pour repartir de zéro
+```
+
+La commande crée une base à part, `tcc2320_demo`, affiche les comptes à utiliser, puis lance l'API à la place de `fastapi dev`. La base `tcc2320` n'est pas touchée. L'embouteillage en cours et la semaine de statistiques dépendent du jour de préparation : utiliser `--neuve` avant une présentation.
+
 Après avoir récupéré de nouvelles migrations :
 
 ```powershell

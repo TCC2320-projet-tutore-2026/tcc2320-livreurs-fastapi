@@ -299,8 +299,7 @@ def enregistrer(
     return Bilan(len(routes), retirees, len(disparues) - retirees, len(lieux))
 
 
-def main() -> None:
-    fichier = Path(sys.argv[1]) if len(sys.argv) > 1 else FICHIER
+def charger(fichier: Path = FICHIER) -> None:
     if not fichier.is_file():
         sys.exit(f"Carte introuvable : {fichier}. Voir valhalla/README.md.")
     print("Lecture de la carte...")
@@ -319,4 +318,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    charger(*map(Path, sys.argv[1:2]))

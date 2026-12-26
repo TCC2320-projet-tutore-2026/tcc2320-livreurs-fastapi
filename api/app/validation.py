@@ -72,9 +72,10 @@ def enregistrer_signalement(
     type_signalement: TypeSignalement,
     engin_concerne: TypeEngin | None,
     position: Position,
+    maintenant: datetime | None = None,
 ) -> Signalement:
     """La route doit être verrouillée, pour que deux signalements se comptent l'un l'autre."""
-    maintenant = _maintenant()
+    maintenant = maintenant or _maintenant()
     deja_recu = session.scalar(
         select(Signalement)
         .where(
