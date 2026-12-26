@@ -82,6 +82,7 @@ def test_vie_complete(telephone: Telephone) -> None:
     c = telephone.ajouter(tournee)
 
     en_cours = telephone.appeler("get", "/tournees/en-cours").json()
+    assert en_cours.pop("routesEcartees") == []
     assert en_cours == telephone.lire(tournee)
     assert en_cours["statut"] == "EN_PREPARATION"
     assert en_cours["engin"] == "MOTO"
@@ -93,8 +94,10 @@ def test_vie_complete(telephone: Telephone) -> None:
         "longitude": 1.2228,
         "priorite": "URGENT",
         "rangPassage": None,
+        "acces": None,
         "statut": "A_LIVRER",
     }
+    assert en_cours["itineraire"] is None
 
     assert telephone.marquer(tournee, a).json()["statut"] == "EN_COURS"
     assert telephone.marquer(tournee, b, "CLIENT_ABSENT").json()["dateFin"] is None

@@ -271,7 +271,7 @@ def test_la_base_refuse_une_valeur_inconnue(
 
 
 def test_toutes_les_colonnes_a_choix_sont_trouvees() -> None:
-    assert len(COLONNES_A_CHOIX) == 11
+    assert len(COLONNES_A_CHOIX) == 12
 
 
 @pytest.mark.parametrize("requete", ["DELETE FROM {}", "TRUNCATE {}"])

@@ -1,4 +1,5 @@
 from fastapi import FastAPI
+from fastapi.middleware.gzip import GZipMiddleware
 
 from app.erreurs import ReponseErreur, installer_gestion_erreurs
 from app.routes import comptes, lieux, mot_de_passe, rues, sante, tournees
@@ -9,6 +10,8 @@ app = FastAPI(
     responses={422: {"model": ReponseErreur, "description": "Données invalides"}},
 )
 installer_gestion_erreurs(app)
+# Les livreurs paient leurs données mobiles : un tracé se compresse très bien.
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 app.include_router(sante.routeur)
 app.include_router(comptes.routeur)
 app.include_router(mot_de_passe.routeur)

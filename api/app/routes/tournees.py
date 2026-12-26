@@ -1,26 +1,37 @@
-"""Tournées, points de livraison et historique (SS2, EF8.2)."""
+"""Tournées, calcul, points de livraison et historique (SS2, SS7, EF8.2)."""
 
 import uuid
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Query
 from pydantic import AwareDatetime, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.base import SessionBase
-from app.enumerations import PrioriteColis, StatutLivraison, StatutTournee, TypeEngin
+from app.enumerations import (
+    AccesPoint,
+    EtatRoute,
+    PrioriteColis,
+    StatutLivraison,
+    StatutTournee,
+    TypeEngin,
+)
 from app.erreurs import ErreurApi, reponses_erreur
-from app.geographie import refuser_hors_de_lome
-from app.modeles import Livreur, PointLivraison, Tournee
+from app.geographie import Position, refuser_hors_de_lome
+from app.modeles import Itineraire, Livreur, PointLivraison, Route, Tournee
+from app.moteur import Arret, Resultat, calculer, lire_terrain
+from app.routes.rues import Rue
 from app.schemas import Latitude, Longitude, Schema, Texte
-from app.securite import LivreurConnecte
+from app.securite import LivreurConnecte, LivreurLocalise
 
 # Valhalla accepte 50 positions par calcul, départ compris.
 POINTS_A_LIVRER_MAX = 40
 TOURNEES_PAR_PAGE = 20
+# Autour de la tournée, environ un kilomètre.
+MARGE_ROUTES_ECARTEES_DEG = 0.01
 
 routeur = APIRouter(prefix="/tournees", tags=["Tournées"])
 
@@ -40,6 +51,11 @@ class Marquage(Schema):
     )
 
 
+class PositionDepart(Schema):
+    latitude: Latitude
+    longitude: Longitude
+
+
 class Distance(Schema):
     distance_parcourue_km: Annotated[float, Field(ge=0, le=1000, allow_inf_nan=False)]
 
@@ -51,6 +67,9 @@ class Point(Schema):
     longitude: float
     priorite: PrioriteColis
     rang_passage: int | None
+    acces: AccesPoint | None = Field(
+        description="Vide si le point n'était pas dans le dernier calcul"
+    )
     statut: StatutLivraison
 
 
@@ -63,8 +82,30 @@ class EtatTournee(Schema):
     distance_parcourue_km: float | None
 
 
+class ItineraireTrace(Schema):
+    calcule_le: datetime
+    distance_km: float
+    duree_min: Annotated[int, Field(description="Trajets, embouteillages et arrêts")]
+    trace_geo_json: Annotated[
+        dict[str, Any],
+        Field(
+            description="FeatureCollection : une ligne par étape, dans l'ordre, avec "
+            "pointId, distanceKm, dureeMin et embouteillage"
+        ),
+    ]
+
+
 class TourneeDetaillee(EtatTournee):
     points: list[Point]
+    itineraire: ItineraireTrace | None
+
+
+class TourneeEnCours(TourneeDetaillee):
+    """Tout ce que le téléphone affiche et garde pour continuer sans réseau."""
+
+    routes_ecartees: Annotated[
+        list[Rue], Field(description="Autour de la tournée, pour l'engin du livreur")
+    ]
 
 
 class TourneePassee(EtatTournee):
@@ -117,6 +158,44 @@ def _archiver_si_terminee(tournee: Tournee, fin: datetime) -> None:
     ):
         tournee.statut = StatutTournee.ARCHIVEE
         tournee.date_fin = fin
+
+
+def _en_cours(session: Session, tournee: Tournee) -> TourneeEnCours:
+    return TourneeEnCours(
+        **TourneeDetaillee.model_validate(tournee).model_dump(),
+        routes_ecartees=_routes_ecartees(session, tournee),
+    )
+
+
+def _routes_ecartees(session: Session, tournee: Tournee) -> list[Rue]:
+    """EF4.5, limité aux environs : le livreur n'a pas besoin de toute la ville."""
+    if tournee.itineraire is None:
+        return []
+    etapes = tournee.itineraire.trace_geo_json["features"]
+    trace = [point for e in etapes for point in e["geometry"]["coordinates"]]
+    trace += [[point.longitude, point.latitude] for point in tournee.points]
+    longitudes, latitudes = zip(*trace, strict=True)
+    marge = MARGE_ROUTES_ECARTEES_DEG
+    ouest, est = min(longitudes) - marge, max(longitudes) + marge
+    sud, nord = min(latitudes) - marge, max(latitudes) + marge
+
+    interdite = (
+        Route.interdite_moto
+        if tournee.engin == TypeEngin.MOTO
+        else Route.interdite_voiture
+    )
+    routes = session.scalars(
+        select(Route).where(or_(interdite, Route.etat == EtatRoute.DEGRADEE))
+    )
+    return [
+        Rue.model_validate(route)
+        for route in routes
+        if any(
+            ouest <= longitude <= est and sud <= latitude <= nord
+            for ligne in route.trace_geo_json["coordinates"]
+            for longitude, latitude in ligne
+        )
+    ]
 
 
 @routeur.post("", status_code=201, responses=reponses_erreur(401, 403, 409))
@@ -184,7 +263,7 @@ def consulter_l_historique(
 @routeur.get("/en-cours", responses=reponses_erreur(401, 403, 404))
 def consulter_la_tournee_en_cours(
     livreur: LivreurConnecte, session: SessionBase
-) -> TourneeDetaillee:
+) -> TourneeEnCours:
     """La seule tournée non archivée du livreur, qu'elle soit calculée ou non."""
     tournee = session.scalar(
         select(Tournee).where(
@@ -195,7 +274,7 @@ def consulter_la_tournee_en_cours(
         raise ErreurApi(
             404, "aucune_tournee_en_cours", "Vous n'avez pas de tournée en cours."
         )
-    return TourneeDetaillee.model_validate(tournee)
+    return _en_cours(session, tournee)
 
 
 @routeur.get("/{tournee_id}", responses=reponses_erreur(401, 403, 404))
@@ -205,6 +284,111 @@ def consulter_une_tournee(
     return TourneeDetaillee.model_validate(
         _tournee_du_livreur(session, livreur, tournee_id)
     )
+
+
+@routeur.post(
+    "/{tournee_id}/calcul", responses=reponses_erreur(401, 403, 404, 409, 503)
+)
+def calculer_la_tournee(
+    tournee_id: uuid.UUID,
+    donnees: PositionDepart,
+    livreur: LivreurLocalise,
+    session: SessionBase,
+) -> TourneeEnCours:
+    """Calcule l'ordre de passage et le chemin des colis restants (EF7.1).
+
+    À rappeler après un ajout ou un retrait, ou si le livreur s'écarte du chemin (RG8).
+    Si la carte ne répond pas, la tournée et son dernier itinéraire restent en place.
+    """
+    depart = (donnees.latitude, donnees.longitude)
+    refuser_hors_de_lome(depart)
+    tournee = _tournee_du_livreur(session, livreur, tournee_id)
+    _refuser_si_archivee(tournee)
+    arrets = _arrets(tournee)
+    if not arrets:
+        raise ErreurApi(409, "tournee_vide", "Ajoutez au moins un colis à livrer.")
+    engin = livreur.engin
+    terrain = lire_terrain(session, engin)
+    # Le calcul dure quelques secondes : la base n'attend pas pendant ce temps.
+    session.commit()
+    debut = datetime.now(UTC)
+    resultat = calculer(depart, arrets, engin, terrain, debut)
+
+    tournee = _tournee_du_livreur(session, livreur, tournee_id, modifier=True)
+    if tournee.statut == StatutTournee.ARCHIVEE or set(_arrets(tournee)) != set(arrets):
+        raise ErreurApi(
+            409, "tournee_modifiee", "La tournée a changé pendant le calcul. Réessayez."
+        )
+    tournee.statut = StatutTournee.EN_COURS
+    tournee.engin = engin
+    _ranger_les_points(tournee, resultat)
+    _enregistrer_l_itineraire(tournee, resultat, debut)
+    session.commit()
+    return _en_cours(session, tournee)
+
+
+def _arrets(tournee: Tournee) -> list[Arret]:
+    points = [p for p in tournee.points if p.statut == StatutLivraison.A_LIVRER]
+    return [
+        Arret(p.id, (p.latitude, p.longitude), p.priorite == PrioriteColis.URGENT)
+        for p in sorted(points, key=lambda point: point.ajoute_le)
+    ]
+
+
+def _ranger_les_points(tournee: Tournee, resultat: Resultat) -> None:
+    """Les colis déjà marqués gardent leur ordre et passent devant."""
+    acces = dict.fromkeys(resultat.inaccessibles, AccesPoint.INACCESSIBLE)
+    for etape in resultat.etapes:
+        acces[etape.arret_id] = (
+            AccesPoint.ROUTE_DEGRADEE if etape.route_degradee else AccesPoint.NORMAL
+        )
+    marques = [p.id for p in tournee.points if p.statut != StatutLivraison.A_LIVRER]
+    ordre = marques + [etape.arret_id for etape in resultat.etapes]
+    rangs = {identifiant: rang for rang, identifiant in enumerate(ordre, start=1)}
+    for point in tournee.points:
+        point.rang_passage = rangs.get(point.id)
+        point.acces = acces.get(point.id, point.acces)
+
+
+def _enregistrer_l_itineraire(
+    tournee: Tournee, resultat: Resultat, debut: datetime
+) -> None:
+    if not resultat.etapes:
+        tournee.itineraire = None
+        return
+    valeurs = {
+        "calcule_le": debut,
+        "distance_km": round(resultat.distance_km, 2),
+        "duree_min": resultat.duree_min,
+        "trace_geo_json": {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "geometry": {
+                        "type": "LineString",
+                        "coordinates": _en_geojson(etape.trace),
+                    },
+                    "properties": {
+                        "pointId": str(etape.arret_id),
+                        "distanceKm": round(etape.distance_km, 2),
+                        "dureeMin": round(etape.duree_min, 1),
+                        "embouteillage": etape.embouteillage,
+                    },
+                }
+                for etape in resultat.etapes
+            ],
+        },
+    }
+    if tournee.itineraire is None:
+        tournee.itineraire = Itineraire(**valeurs)
+    else:
+        for nom, valeur in valeurs.items():
+            setattr(tournee.itineraire, nom, valeur)
+
+
+def _en_geojson(trace: list[Position]) -> list[list[float]]:
+    return [[longitude, latitude] for latitude, longitude in trace]
 
 
 @routeur.post(
@@ -253,6 +437,9 @@ def retirer_un_point(
             409, "point_deja_marque", "Une livraison déjà marquée ne se retire pas."
         )
     tournee.points.remove(point)
+    if not tournee.points:
+        tournee.itineraire = None
+        tournee.statut = StatutTournee.EN_PREPARATION
     _archiver_si_terminee(tournee, datetime.now(UTC))
     session.commit()
     return EtatTournee.model_validate(tournee)

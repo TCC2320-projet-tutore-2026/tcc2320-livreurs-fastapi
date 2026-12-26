@@ -24,6 +24,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.base import Base
 from app.enumerations import (
+    AccesPoint,
     EtatRoute,
     JourSemaine,
     PrioriteColis,
@@ -197,6 +198,7 @@ class PointLivraison(Base):
     )
     # Vide tant que la tournée n'a pas été calculée.
     rang_passage: Mapped[int | None]
+    acces: Mapped[AccesPoint | None] = mapped_column(_choix(AccesPoint, "acces"))
     statut: Mapped[StatutLivraison] = mapped_column(
         _choix(StatutLivraison, "statut"), default=StatutLivraison.A_LIVRER
     )
@@ -219,6 +221,7 @@ class Itineraire(Base):
         ForeignKey("tournee.id", ondelete="CASCADE"), unique=True
     )
     calcule_le: Mapped[Maintenant]
+    # Une étape par point, dans l'ordre de passage.
     trace_geo_json: Mapped[GeoJson]
     distance_km: Mapped[float]
     duree_min: Mapped[int]

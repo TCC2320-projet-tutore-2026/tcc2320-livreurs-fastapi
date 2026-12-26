@@ -30,6 +30,14 @@ class StatutLivraison(StrEnum):
     CLIENT_ABSENT = "CLIENT_ABSENT"
 
 
+class AccesPoint(StrEnum):
+    """Constaté par le dernier calcul de la tournée."""
+
+    NORMAL = "NORMAL"
+    ROUTE_DEGRADEE = "ROUTE_DEGRADEE"
+    INACCESSIBLE = "INACCESSIBLE"
+
+
 class EtatRoute(StrEnum):
     PRATICABLE = "PRATICABLE"
     DEGRADEE = "DEGRADEE"

@@ -151,3 +151,17 @@ def _livreur_connecte(session: SessionBase, ouverte: SessionOuverte) -> Livreur:
 
 
 LivreurConnecte = Annotated[Livreur, Depends(_livreur_connecte)]
+
+
+def _livreur_localise(livreur: LivreurConnecte) -> Livreur:
+    if not livreur.consentement_gps:
+        raise ErreurApi(
+            403,
+            "consentement_requis",
+            "Autorisez la géolocalisation dans votre profil pour continuer.",
+        )
+    return livreur
+
+
+# Pour ce qui reçoit la position du livreur : calcul et signalement (EF1.4).
+LivreurLocalise = Annotated[Livreur, Depends(_livreur_localise)]
