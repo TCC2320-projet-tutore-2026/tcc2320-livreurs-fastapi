@@ -21,6 +21,7 @@ En cas de contradiction, la section « Décisions prises » ci-dessous l'emporte
 Le plan complet, en 22 étapes, est dans `CHECKPOINT.md` à la racine. Ce fichier est local et ne se commite pas (`.git/info/exclude`).
 
 - Le lire avant de commencer un travail, suivre l'ordre des étapes et n'en mener qu'une à la fois.
+- **Ne commencer une étape que lorsque l'utilisateur en donne l'ordre par écrit. Valider une étape n'est pas l'ordre de commencer la suivante.**
 - Cocher les cases au fur et à mesure. Une étape passe à `TERMINÉE` quand ses critères ont été testés pour de vrai et que l'utilisateur a donné son accord.
 
 ## Architecture
