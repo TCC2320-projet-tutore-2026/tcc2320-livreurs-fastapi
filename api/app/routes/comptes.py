@@ -1,0 +1,135 @@
+"""Comptes des livreurs : inscription, connexion, profil, consentement, fermeture (SS1)."""
+
+import uuid
+from datetime import UTC, datetime
+from typing import Annotated
+
+from fastapi import APIRouter
+from pydantic import AfterValidator, EmailStr, Field
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.exc import IntegrityError
+
+from app.base import SessionBase
+from app.enumerations import StatutTournee, TypeEngin
+from app.erreurs import ErreurApi, ReponseErreur
+from app.modeles import CodeOtp, Livreur, Tournee
+from app.schemas import Schema, Texte
+from app.securite import (
+    LivreurConnecte,
+    SessionOuverte,
+    fermer_sessions,
+    hacher_mot_de_passe,
+    mot_de_passe_correct,
+    noter_echec,
+    oublier_echecs,
+    ouvrir_session,
+    refuser_si_suspendu,
+    refuser_si_trop_d_essais,
+)
+
+routeur = APIRouter(tags=["Comptes"])
+
+Nom = Annotated[Texte, Field(max_length=100)]
+Email = Annotated[EmailStr, AfterValidator(str.lower)]
+NouveauMotDePasse = Annotated[str, Field(min_length=8, max_length=128)]
+MotDePasse = Annotated[str, Field(max_length=128)]
+
+
+class Inscription(Schema):
+    nom: Nom
+    email: Email
+    mot_de_passe: NouveauMotDePasse
+    engin: TypeEngin
+    consentement_gps: bool
+
+
+class Identifiants(Schema):
+    email: Email
+    mot_de_passe: MotDePasse
+
+
+class ProfilModifie(Schema):
+    nom: Nom
+    engin: TypeEngin
+
+
+class Consentement(Schema):
+    accord: bool
+
+
+class Fermeture(Schema):
+    mot_de_passe: MotDePasse
+
+
+class Profil(Schema):
+    id: uuid.UUID
+    nom: str
+    email: str
+    engin: TypeEngin
+    consentement_gps: bool
+    date_consentement: datetime | None
+
+
+class Connexion(Schema):
+    jeton: str
+    livreur: Profil
+
+
+def _erreurs(*statuts: int) -> dict[int | str, dict[str, type[ReponseErreur]]]:
+    return {statut: {"model": ReponseErreur} for statut in statuts}
+
+
+def _noter_consentement(livreur: Livreur, accord: bool) -> None:
+    if accord != livreur.consentement_gps:
+        livreur.consentement_gps = accord
+        livreur.date_consentement = datetime.now(UTC) if accord else None
+
+
+@routeur.post("/inscription", status_code=201, responses=_erreurs(409))
+def s_inscrire(donnees: Inscription, session: SessionBase) -> Connexion:
+    livreur = Livreur(
+        nom=donnees.nom,
+        email=donnees.email,
+        mot_de_passe_hache=hacher_mot_de_passe(donnees.mot_de_passe),
+        engin=donnees.engin,
+        consentement_gps=False,
+    )
+    _noter_consentement(livreur, donnees.consentement_gps)
+    session.add(livreur)
+    try:
+        session.flush()
+    except IntegrityError as erreur:
+        # La base tranche, même si deux inscriptions arrivent en même temps.
+        session.rollback()
+        raise ErreurApi(
+            409, "email_deja_pris", "Un compte existe déjà avec cette adresse email."
+        ) from erreur
+    jeton = ouvrir_session(session, livreur)
+    session.commit()
+    return Connexion(jeton=jeton, livreur=Profil.model_validate(livreur))
+
+
+@routeur.post("/connexion", responses=_erreurs(401, 403, 429))
+def se_connecter(donnees: Identifiants, session: SessionBase) -> Connexion:
+    refuser_si_trop_d_essais(session, donnees.email)
+    livreur = session.scalar(
+        select(Livreur).where(func.lower(Livreur.email) == donnees.email)
+    )
+    hachage = livreur.mot_de_passe_hache if livreur else None
+    if not mot_de_passe_correct(hachage, donnees.mot_de_passe) or livreur is None:
+        noter_echec(session, donnees.email)
+        session.commit()
+        raise ErreurApi(
+            401, "identifiants_invalides", "Email ou mot de passe incorrect."
+        )
+    oublier_echecs(session, donnees.email)
+    refuser_si_suspendu(livreur)
+    jeton = ouvrir_session(session, livreur)
+    session.commit()
+    return Connexion(jeton=jeton, livreur=Profil.model_validate(livreur))
+
+
+@routeur.post("/deconnexion", status_code=204, responses=_erreurs(401))
+def se_deconnecter(ouverte: SessionOuverte, session: SessionBase) -> None:
+    session.delete(ouverte)
+    session.commit()

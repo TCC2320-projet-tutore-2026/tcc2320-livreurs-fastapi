@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 
 from app.erreurs import ReponseErreur, installer_gestion_erreurs
-from app.routes import sante
+from app.routes import comptes, sante
 
 app = FastAPI(
     title="API d'optimisation des livraisons",
@@ -10,3 +10,4 @@ app = FastAPI(
 )
 installer_gestion_erreurs(app)
 app.include_router(sante.routeur)
+app.include_router(comptes.routeur)
