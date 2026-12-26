@@ -11,6 +11,7 @@ import os
 import random
 import socket
 import sys
+import uuid
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from typing import NamedTuple
@@ -199,15 +200,33 @@ def _tournee_passee(
 ) -> Tournee:
     ici, km = DEPART, 0.0
     restants = hasard.sample(lieux, hasard.randint(5, 12))
-    points = []
+    points, etapes = [], []
     while restants:
         lieu = min(restants, key=lambda x: distance_m(ici, (x.latitude, x.longitude)))
         restants.remove(lieu)
         # Une rue ne va jamais tout droit.
-        km += 1.35 * distance_m(ici, (lieu.latitude, lieu.longitude)) / 1000
+        etape_km = 1.35 * distance_m(ici, (lieu.latitude, lieu.longitude)) / 1000
+        km += etape_km
+        point_id = uuid.uuid4()
+        etapes.append(
+            {
+                "type": "Feature",
+                "geometry": {
+                    "type": "LineString",
+                    "coordinates": [[ici[1], ici[0]], [lieu.longitude, lieu.latitude]],
+                },
+                "properties": {
+                    "pointId": str(point_id),
+                    "distanceKm": round(etape_km, 2),
+                    "dureeMin": round(etape_km / 25 * 60, 1),
+                    "embouteillage": False,
+                },
+            }
+        )
         ici = (lieu.latitude, lieu.longitude)
         points.append(
             PointLivraison(
+                id=point_id,
                 libelle_repere=lieu.nom,
                 latitude=lieu.latitude,
                 longitude=lieu.longitude,
@@ -231,18 +250,8 @@ def _tournee_passee(
             calcule_le=debut,
             distance_km=round(km, 2),
             duree_min=prevue,
-            # Le vrai chemin n'est montré nulle part une fois la tournée finie.
-            trace_geo_json={
-                "type": "FeatureCollection",
-                "features": [
-                    {
-                        "type": "Feature",
-                        "geometry": {"type": "LineString", "coordinates": []},
-                        "properties": {},
-                    }
-                    for _ in points
-                ],
-            },
+            # Des lignes droites : le chemin d'une tournée finie n'est montré nulle part.
+            trace_geo_json={"type": "FeatureCollection", "features": etapes},
         ),
     )
 

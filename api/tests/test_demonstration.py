@@ -79,6 +79,17 @@ def test_donnees_de_demonstration(session: Session, maintenant: datetime) -> Non
     ouvertes = [t for t in siennes if t.statut != StatutTournee.ARCHIVEE]
     assert len(ouvertes) == 1 and len(ouvertes[0].points) == 7
     assert len(siennes) > 5
+    # Le téléphone lit chaque étape comme celle d'un vrai calcul.
+    for passee in siennes:
+        if passee.itineraire is not None:
+            etapes = passee.itineraire.trace_geo_json["features"]
+            assert [e["properties"]["pointId"] for e in etapes] == [
+                str(p.id) for p in sorted(passee.points, key=lambda p: p.rang_passage or 0)
+            ]
+            assert all(
+                {"distanceKm", "dureeMin", "embouteillage"} < e["properties"].keys()
+                for e in etapes
+            )
 
     statistiques = calculer_statistiques(session, Periode.TOUT)
     assert statistiques.livreurs_suspendus == 1
