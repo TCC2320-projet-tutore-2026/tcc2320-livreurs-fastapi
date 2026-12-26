@@ -107,7 +107,7 @@ Mesuré à l'étape 2, version 3.9.3, carte du Togo.
 
 Chaque classe donne une table, sauf `MoteurOptimisation`, qui ne conserve rien. Identifiants en UUID, sauf `Parametres` (entier, une seule ligne).
 
-- `Livreur` : nom, email, motDePasseHache, engin, statutCompte, motifSuspension, consentementGPS, dateConsentement
+- `Livreur` : nom, email, motDePasseHache, engin, statutCompte, motifSuspension, consentementGPS, dateConsentement, dateFermeture
 - `Administrateur` : nom, email, motDePasseHache
 - `Tournee` (livreur) : dateCreation, dateFin, statut, engin, distanceParcourueKm
 - `PointLivraison` (tournée) : libelleRepere, latitude, longitude, priorite, rangPassage, statut
@@ -116,6 +116,10 @@ Chaque classe donne une table, sauf `MoteurOptimisation`, qui ne conserve rien. 
 - `PlageEmbouteillage` (route) : jour, heureDebut, heureFin
 - `Signalement` (livreur, route) : type, enginConcerne, latitude, longitude, horodatage, statut
 - `Parametres` : voir le tableau plus bas
+- `CodeOtp` (livreur) : codeHache, creeLe, expireLe, utiliseLe, essais
+- `LieuRepere` : identifiantExterne, nom, nomRecherche (minuscules, sans accents), categorie, latitude, longitude
+
+`CodeOtp`, `LieuRepere` et `Livreur.dateFermeture` ne figurent pas dans le dossier de conception. Un compte fermé garde sa ligne, avec nom, email et mot de passe vidés.
 
 | Type | Valeurs |
 |---|---|
@@ -129,7 +133,9 @@ Chaque classe donne une table, sauf `MoteurOptimisation`, qui ne conserve rien. 
 | StatutSignalement | EN_ATTENTE, VALIDE, LEVE, CONTREDIT |
 | JourSemaine | LUNDI à DIMANCHE |
 
-À garantir dans la base, pas seulement dans le code : email unique par livreur ; une seule tournée non archivée par livreur ; un seul itinéraire par tournée, remplacé à chaque recalcul ; `enginConcerne` obligatoire pour `VOIE_INTERDITE` ; aucune suppression de signalement.
+À garantir dans la base, pas seulement dans le code : email unique par livreur ; une seule tournée non archivée par livreur ; un seul itinéraire par tournée, remplacé à chaque recalcul ; `enginConcerne` obligatoire pour `VOIE_INTERDITE` ; aucune suppression de signalement (déclencheur). Chaque règle a son test de refus dans `api/tests/test_modeles.py` ; en ajouter un avec chaque nouvelle contrainte.
+
+Alembic ne détecte pas un changement de valeurs dans une énumération ni de contrainte `CHECK` : écrire ces migrations à la main.
 
 Paramètres modifiables par l'administrateur, à lire en base et jamais en dur :
 
@@ -185,7 +191,7 @@ Ne pas ajouter : accès pour clients, commerçants ou entreprises ; autre ville 
 - Vocabulaire métier en français, avec les noms du modèle ci-dessus (`Tournee`, `PointLivraison`), sans accents dans les identifiants. Textes affichés en français.
 - `snake_case` en Python et en base ; `camelCase` en Dart, en TypeScript et dans le JSON de l'API.
 - Dates stockées en UTC avec fuseau (Lomé est à UTC+0 toute l'année).
-- **API, organisation** : `main.py` assemble l'application ; `app/routes/` contient un fichier par domaine, `app/base.py` la session (`SessionBase`), `app/configuration.py` les réglages. Dans les tests, utiliser les fixtures `client` et `session`, annulées après chaque test.
+- **API, organisation** : `main.py` assemble l'application ; `app/routes/` contient un fichier par domaine, `app/base.py` la session (`SessionBase`), `app/modeles.py` les tables, `app/enumerations.py` les types et statuts, `app/configuration.py` les réglages. Dans les tests, utiliser les fixtures `client` et `session`, annulées après chaque test.
 - **API, erreurs** : lever `ErreurApi(statut, code, message)`. Toute erreur sort sous la forme `{code, message, champs}`, en français (`app/erreurs.py`).
 - **API** : types partout, schémas Pydantic en entrée et en sortie. La logique du moteur et de la validation reste dans des fonctions testables sans HTTP.
 - **Web** : `erasableSyntaxOnly` interdit les `enum` TypeScript, utiliser des unions de chaînes ; `verbatimModuleSyntax` impose `import type`.
