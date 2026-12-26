@@ -120,6 +120,22 @@ void main() {
       expect(find.text('Choisissez votre engin.'), findsNothing);
     });
 
+    testWidgets('sur un petit écran, l’erreur du serveur se voit en entier', (
+      tester,
+    ) async {
+      regler(tester, taille: const Size(360, 700));
+      await demarrer(tester, serveur);
+      await remplirInscription(tester);
+      serveur.enPanne = true;
+      await toucher(tester, 'Créer mon compte');
+      final message = find.textContaining('Vérifiez votre réseau');
+      expect(tester.getRect(message).bottom, lessThan(700));
+      expect(
+        tester.getRect(find.text('Créer mon compte')).bottom,
+        lessThan(700),
+      );
+    });
+
     testWidgets('les refus du serveur sont montrés au bon endroit', (
       tester,
     ) async {

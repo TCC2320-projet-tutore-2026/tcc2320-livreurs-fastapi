@@ -168,39 +168,68 @@ class _ChampState extends State<Champ> {
 }
 
 /// Erreur d'un envoi, lue à voix haute par les lecteurs d'écran.
-class MessageErreur extends StatelessWidget {
+///
+/// La page défile jusqu'en bas quand elle arrive : sur un petit écran, elle
+/// resterait cachée sous le bord.
+class MessageErreur extends StatefulWidget {
   const MessageErreur(this.message, {super.key});
 
   final String? message;
 
   @override
-  Widget build(BuildContext context) => AnimatedSize(
-    duration: MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 180),
-    alignment: Alignment.topCenter,
-    child: message == null
-        ? const SizedBox(width: double.infinity)
-        : Semantics(
-            liveRegion: true,
-            child: Container(
-              width: double.infinity,
-              margin: const EdgeInsets.only(bottom: 14),
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: Couleurs.alertePale,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Text(
-                message!,
-                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  color: Couleurs.alerteFonce,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
+  State<MessageErreur> createState() => _MessageErreurState();
+}
+
+class _MessageErreurState extends State<MessageErreur> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.message != null) _montrer();
+  }
+
+  @override
+  void didUpdateWidget(MessageErreur ancien) {
+    super.didUpdateWidget(ancien);
+    if (widget.message != null && widget.message != ancien.message) _montrer();
+  }
+
+  void _montrer() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    final page = mounted ? Scrollable.maybeOf(context)?.position : null;
+    if (page == null || page.pixels >= page.maxScrollExtent) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      page.jumpTo(page.maxScrollExtent);
+    } else {
+      page.animateTo(
+        page.maxScrollExtent,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      );
+    }
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final message = widget.message;
+    if (message == null) return const SizedBox.shrink();
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Couleurs.alertePale,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Text(
+          message,
+          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+            color: Couleurs.alerteFonce,
+            fontWeight: FontWeight.w500,
           ),
-  );
+        ),
+      ),
+    );
+  }
 }
 
 /// Bouton principal d'un formulaire, avec un rond d'attente pendant l'envoi.
