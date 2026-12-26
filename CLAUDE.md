@@ -10,6 +10,7 @@ Dans `docs/`. Le code cite leurs références (EF7.2, RG4...) quand une règle n
 
 - `analyse_systemique_*.pdf` : objectifs O1-O6, contraintes C1-C13, limites, sous-systèmes SS1-SS9.
 - `cahier_des_charges.pdf` : périmètre V1, exigences EF1.1-EF9.4, règles de gestion RG1-RG11.
+- `verification.md` : chaque exigence et chaque règle, avec le test qui la prouve. À compléter quand on en ajoute.
 - `dossier_de_conception.pdf` : diagramme de classes (p. 6), statuts et paramètres (p. 10), base (p. 11), scénarios (p. 12-13). C'est la référence pour coder.
 
 Pour lire le texte, dans Git Bash : `pdftotext -layout -enc UTF-8 docs/<fichier>.pdf -`. Les diagrammes sont des images, absentes du texte extrait ; le modèle est recopié plus bas.
@@ -49,6 +50,7 @@ alembic upgrade head      # applique les migrations
 python -m app.chargement  # rues et lieux de Lomé, relançable sans perdre les signalements
 python -m app.administrateur  # crée un administrateur ou change son mot de passe
 fastapi dev main.py
+python -m app.demonstration    # base à part `tcc2320_demo` et API dessus ; --neuve pour repartir de zéro
 pytest                    # vide et n'utilise que la base tcc2320_test
 alembic revision --autogenerate -m "ajouter la table livreur"
 
@@ -105,7 +107,7 @@ Points que les documents laissent ouverts ou contradictoires.
 - **Itinéraire** : `traceGeoJson` est une `FeatureCollection`, une ligne par étape, avec `pointId`, `distanceKm`, `dureeMin` et `embouteillage`. `dureeMin` de l'itinéraire compte les trajets, les pénalités et tous les arrêts.
 - Le calcul se fait hors transaction ; si la tournée a changé entre-temps, l'API répond 409 `tournee_modifiee` et le téléphone redemande.
 - Un calcul reprend l'engin du profil. Les colis déjà marqués gardent leur ordre et passent devant.
-- Temps mesurés pour 30 points : 3 s sans signalement, 4 à 5 s avec une centaine de rues signalées, 8 à 10 s avec 500.
+- Temps mesurés pour 40 colis : 1,6 s avec quelques rues signalées, 4,6 s avec 110, 10 s si dix livreurs calculent en même temps.
 
 ### La validation des signalements (`app/validation.py`)
 
@@ -130,7 +132,7 @@ Points que les documents laissent ouverts ou contradictoires.
 Mesuré à l'étape 2, version 3.9.3, carte du Togo.
 
 - `exclude_locations` évite une rue aussi bien dans la matrice (`/sources_to_targets`) que dans l'itinéraire (`/route`). Un point n'exclut qu'un tronçon entre deux carrefours : pour écarter une rue entière, donner un point au milieu de chacun de ses tronçons.
-- `valhalla/reglages.json` est nécessaire : il porte la limite d'exclusions de 50 à 1000, et sans `allow_second_pass` la matrice renvoie des temps vides vers les points situés sur une voie privée.
+- `valhalla/reglages.json` est nécessaire : il porte la limite d'exclusions de 50 à 1000 et celle des arrêts en voiture de 20 à 50, comme à moto (sinon, aucun calcul en voiture à partir de 20 colis). Après l'avoir changé : `docker compose restart`. Sans `allow_second_pass` la matrice renvoie des temps vides vers les points situés sur une voie privée.
 - Destination sur une rue écartée : dans 85 % des cas, Valhalla y arrive quand même par le bout, sans le dire ; sinon il répond qu'aucun chemin n'existe. Le moteur regarde donc lui-même quelles rues desservent le point.
 - Écarter une rue donne parfois un trajet un peu plus rapide, car Valhalla optimise un coût et pas seulement le temps. Ne pas supposer que le détour est toujours plus long.
 - Embouteillages : comparer deux matrices, avec et sans les rues engorgées écartées.
@@ -244,6 +246,7 @@ Le même pour le web et le mobile, choisi par l'utilisateur. Pas encore de nom n
 - **API, accès** : toute route demande `LivreurConnecte` (`app/securite.py`), qui refuse aussi un compte suspendu, ou `LivreurLocalise` si elle reçoit la position du livreur : elle exige en plus le consentement. Les routes d'administration demandent `AdministrateurConnecte`. Une route volontairement ouverte s'ajoute à `ROUTES_OUVERTES` dans `api/tests/test_comptes.py`, sinon un test échoue. Le jeton est une valeur aléatoire dont seule l'empreinte est en base, valable 30 jours et prolongée à l'usage.
 - **API, données d'un livreur** : filtrer toujours sur `livreur_id` ; ce qui est à un autre répond 404, comme s'il n'existait pas. Toute modification d'une tournée passe par `_tournee_du_livreur(..., modifier=True)`, qui la verrouille.
 - **API, positions** : couples `(latitude, longitude)` partout dans le code, `[longitude, latitude]` seulement dans le GeoJSON. Une position reçue passe dans le corps d'un POST, jamais dans l'adresse, que le serveur écrit dans son journal.
+- **API, journal** : une erreur de la base n'y laisse que son type et son emplacement (`hide_parameters`, `erreur_de_la_base`), car le message de PostgreSQL cite la valeur refusée. Ne jamais y noter le message d'une erreur de la base ou de Valhalla.
 - **API, limites d'essais** : appeler `verrouiller_email` avant de compter, sinon des demandes simultanées contournent la limite.
 - **API, données échangées** : hériter de `Schema` (`app/schemas.py`), qui produit le camelCase et refuse les champs inconnus ; `Texte` pour tout texte saisi. Décrire les erreurs d'une route avec `responses=reponses_erreur(...)`.
 - **API** : types partout, schémas Pydantic en entrée et en sortie. La logique du moteur et de la validation reste dans des fonctions testables sans HTTP.
