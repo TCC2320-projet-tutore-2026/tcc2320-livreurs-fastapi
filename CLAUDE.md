@@ -50,6 +50,9 @@ fastapi dev main.py
 pytest                    # vide et n'utilise que la base tcc2320_test
 alembic revision --autogenerate -m "ajouter la table livreur"
 
+# Valhalla : http://localhost:8002 (Docker Desktop lancé, carte téléchargée, voir valhalla/README.md)
+docker compose up -d
+
 # Web : http://localhost:5173 (pnpm uniquement, ni npm ni yarn)
 cd web
 pnpm install
@@ -74,7 +77,9 @@ flutter test
 
 Points que les documents laissent ouverts ou contradictoires.
 
-- **Carte : Valhalla + OpenStreetMap.** Valhalla tourne dans Docker et fournit temps et chemins, avec les profils moto et voiture. Tous les appels passent par un seul module de l'API. À vérifier par un essai avant de bâtir le moteur : que l'exclusion de routes fonctionne aussi dans le calcul de matrice, pas seulement d'itinéraire.
+- **Carte : Valhalla + OpenStreetMap.** Valhalla tourne dans Docker et fournit temps et chemins, avec les profils moto et voiture. Tous les appels passent par un seul module de l'API. Essai concluant sur Lomé : voir « Ce qu'on sait de Valhalla » ci-dessous.
+- **Une route = une rue d'OpenStreetMap**, coupée en morceaux d'environ 500 m au plus quand elle est plus longue, à un carrefour quand c'est possible. Les routes de Lomé (environ 28 000) sont chargées dans notre base depuis le fichier `.osm.pbf`.
+- **Lieux repères dans notre base**, chargés depuis le même fichier (environ 10 000 lieux nommés à Lomé). La recherche ignore les accents et tolère les fautes (« Deckon » doit trouver « Dékon »).
 - **Base : SQLAlchemy + Alembic.** Tout changement de schéma passe par une migration, qui ne perd jamais de signalement ni d'historique.
 - **« Route praticable » dépend de l'engin.** La déclaration lève l'état dégradé pour tous, mais l'interdiction seulement pour l'engin de son auteur. Enregistrer cet engin dans `enginConcerne` au moment du signalement, car le livreur peut en changer.
 - **Embouteillage** : les signalements concordent s'ils portent sur la même route, le même jour de la semaine et la même tranche d'une heure.
@@ -84,6 +89,19 @@ Points que les documents laissent ouverts ou contradictoires.
 - **Dossier de conception** : l'OTP et sa table n'y figurent pas encore. La correction du document viendra plus tard ; la priorité est de finir l'application.
 
 **Pas de déploiement pour l'instant** : tout tourne en local. Ne pas proposer ni préparer d'hébergement tant que ce n'est pas demandé ; les questions de production (Valhalla, emails) se régleront à ce moment-là.
+
+### Ce qu'on sait de Valhalla
+
+Mesuré à l'étape 2, version 3.9.3, carte du Togo.
+
+- `exclude_locations` évite une rue aussi bien dans la matrice (`/sources_to_targets`) que dans l'itinéraire (`/route`). Un point n'exclut qu'un tronçon entre deux carrefours : pour écarter une rue entière, donner un point au milieu de chacun de ses tronçons.
+- `valhalla/reglages.json` est nécessaire : il porte la limite d'exclusions de 50 à 1000, et sans `allow_second_pass` la matrice renvoie des temps vides vers les points situés sur une voie privée.
+- Destination sur une rue écartée : Valhalla y termine parfois quand même son trajet, ou répond qu'aucun chemin n'existe. C'est à notre moteur de le détecter pour avertir ou signaler le point inaccessible.
+- Écarter une rue donne parfois un trajet un peu plus rapide, car Valhalla optimise un coût et pas seulement le temps. Ne pas supposer que le détour est toujours plus long.
+- Embouteillages : comparer deux matrices, avec et sans les rues engorgées écartées.
+- Les profils `auto` et `motorcycle` ont donné les mêmes trajets dans nos essais ; ce sont nos interdictions par engin qui font la différence.
+- Temps de réponse : environ 2 s pour la matrice de 30 points, moins d'1 s pour le chemin, même avec 1000 exclusions. Limite : 50 points par calcul.
+- Les identifiants de tronçon de Valhalla changent quand la carte est reconstruite : ne jamais les stocker. Le `way_id` d'OpenStreetMap, renvoyé par `/locate`, est l'identifiant à utiliser.
 
 ## Modèle
 
