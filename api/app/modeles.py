@@ -162,7 +162,9 @@ class Tournee(Base):
     distance_parcourue_km: Mapped[float | None]
 
     points: Mapped[list["PointLivraison"]] = relationship(
-        cascade="all, delete-orphan", order_by="PointLivraison.rang_passage"
+        cascade="all, delete-orphan",
+        # Les points pas encore calculés viennent à la fin, dans l'ordre de saisie.
+        order_by="PointLivraison.rang_passage, PointLivraison.ajoute_le",
     )
     itineraire: Mapped["Itineraire | None"] = relationship(cascade="all, delete-orphan")
 
@@ -197,6 +199,9 @@ class PointLivraison(Base):
     rang_passage: Mapped[int | None]
     statut: Mapped[StatutLivraison] = mapped_column(
         _choix(StatutLivraison, "statut"), default=StatutLivraison.A_LIVRER
+    )
+    ajoute_le: Mapped[Instant] = mapped_column(
+        server_default=func.clock_timestamp()
     )
 
     __table_args__ = (
