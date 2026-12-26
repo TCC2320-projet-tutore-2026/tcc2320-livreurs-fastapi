@@ -44,7 +44,10 @@ PowerShell, chaque bloc depuis la racine du dépôt.
 cd api
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
+alembic upgrade head      # applique les migrations
 fastapi dev main.py
+pytest                    # vide et n'utilise que la base tcc2320_test
+alembic revision --autogenerate -m "ajouter la table livreur"
 
 # Web : http://localhost:5173 (pnpm uniquement, ni npm ni yarn)
 cd web
@@ -62,6 +65,7 @@ flutter test
 ```
 
 - `requirements.txt` est un `pip freeze` : après l'ajout d'un paquet, lancer `pip freeze > requirements.txt` avec le venv activé.
+- PostgreSQL 18 est installé sur le PC, sans Docker : `tcc2320` pour le développement, `tcc2320_test` pour les tests. Les adresses sont dans `api/.env`.
 - Depuis l'émulateur Android, l'API locale s'atteint par `http://10.0.2.2:8000`, pas par `localhost`.
 - Avant de dire qu'une tâche est finie, lancer les vérifications de chaque partie modifiée.
 
@@ -162,6 +166,8 @@ Ne pas ajouter : accès pour clients, commerçants ou entreprises ; autre ville 
 - Vocabulaire métier en français, avec les noms du modèle ci-dessus (`Tournee`, `PointLivraison`), sans accents dans les identifiants. Textes affichés en français.
 - `snake_case` en Python et en base ; `camelCase` en Dart, en TypeScript et dans le JSON de l'API.
 - Dates stockées en UTC avec fuseau (Lomé est à UTC+0 toute l'année).
+- **API, organisation** : `main.py` assemble l'application ; `app/routes/` contient un fichier par domaine, `app/base.py` la session (`SessionBase`), `app/configuration.py` les réglages. Dans les tests, utiliser les fixtures `client` et `session`, annulées après chaque test.
+- **API, erreurs** : lever `ErreurApi(statut, code, message)`. Toute erreur sort sous la forme `{code, message, champs}`, en français (`app/erreurs.py`).
 - **API** : types partout, schémas Pydantic en entrée et en sortie. La logique du moteur et de la validation reste dans des fonctions testables sans HTTP.
 - **Web** : `erasableSyntaxOnly` interdit les `enum` TypeScript, utiliser des unions de chaînes ; `verbatimModuleSyntax` impose `import type`.
 - **Mobile** : les widgets Material viennent de `package:material_ui/material_ui.dart`, pas de `package:flutter/material.dart`.
