@@ -1,7 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 FICHIER_ENV = Path(__file__).resolve().parent.parent / ".env"
@@ -19,6 +19,8 @@ class Configuration(BaseSettings):
     )
 
     database_url: str = Field(repr=False)
+    gmail_adresse: str
+    gmail_mot_de_passe: SecretStr
 
 
 @lru_cache

@@ -1,5 +1,7 @@
 import os
+import smtplib
 from collections.abc import Iterator
+from email.message import EmailMessage
 from pathlib import Path
 
 import pytest
@@ -19,6 +21,9 @@ def _preparer_base_de_test() -> None:
     if not (make_url(url).database or "").endswith("_test"):
         pytest.exit("Le nom de la base de test doit finir par _test", returncode=1)
     os.environ["DATABASE_URL"] = url
+    # Le vrai compte Gmail ne doit jamais servir pendant les tests.
+    os.environ["GMAIL_ADRESSE"] = "projet@exemple.tg"
+    os.environ["GMAIL_MOT_DE_PASSE"] = "mot-de-passe-gmail"
 
 
 _preparer_base_de_test()
@@ -55,6 +60,28 @@ def session(base_migree: None) -> Iterator[Session]:
         with Session(connexion, join_transaction_mode="create_savepoint") as session:
             yield session
         transaction.rollback()
+
+
+@pytest.fixture(autouse=True)
+def boite_mail(monkeypatch: pytest.MonkeyPatch) -> list[EmailMessage]:
+    """Remplace Gmail dans tous les tests ; contient les emails « envoyés »."""
+    recus: list[EmailMessage] = []
+
+    class FauxGmail:
+        def __init__(self, *_: object, **__: object) -> None: ...
+
+        def __enter__(self) -> FauxGmail:
+            return self
+
+        def __exit__(self, *_: object) -> None: ...
+
+        def login(self, *_: object) -> None: ...
+
+        def send_message(self, message: EmailMessage) -> None:
+            recus.append(message)
+
+    monkeypatch.setattr(smtplib, "SMTP_SSL", FauxGmail)
+    return recus
 
 
 @pytest.fixture
