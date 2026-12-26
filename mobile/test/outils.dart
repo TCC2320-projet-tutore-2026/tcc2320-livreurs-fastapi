@@ -13,6 +13,7 @@ import 'package:mobile/api.dart';
 import 'package:mobile/carte.dart';
 import 'package:mobile/compte.dart';
 import 'package:mobile/main.dart';
+import 'package:mobile/position.dart';
 
 /// Se comporte comme l'API pour un seul livreur.
 class FauxServeur {
@@ -35,6 +36,16 @@ class FauxServeur {
 
   /// Accès constaté par le calcul, selon le nom du colis.
   final acces = <String, String>{};
+
+  /// Où se trouve chaque colis, selon son nom (latitude, longitude).
+  final endroits = <String, (double, double)>{};
+
+  /// Retient la réponse du calcul tant qu'il n'est pas terminé.
+  Completer<void>? calculRetenu;
+  double? distanceRecue;
+
+  /// Le prochain marquage est enregistré, mais sa réponse se perd.
+  bool reponsePerdue = false;
 
   /// Retarde la réponse à cette recherche.
   final retards = <String, Duration>{};
@@ -60,8 +71,8 @@ class FauxServeur {
   Map<String, Object?> _nouveauPoint(String nom, [bool urgent = false]) => {
     'id': 'p${++_numero}',
     'libelleRepere': nom,
-    'latitude': 6.13,
-    'longitude': 1.22,
+    'latitude': endroits[nom]?.$1 ?? 6.13,
+    'longitude': endroits[nom]?.$2 ?? 1.22,
     'priorite': urgent ? 'URGENT' : 'NON_URGENT',
     'rangPassage': null,
     'acces': null,
@@ -209,7 +220,11 @@ class FauxServeur {
       case 'POST /tournees':
         return _json(201, tournee = _nouvelleTournee());
     }
-    if (tournee == null) {
+    if (chemin.endsWith('/distance')) {
+      distanceRecue = (corps['distanceParcourueKm']! as num).toDouble();
+      return _json(200, {'statut': 'ARCHIVEE'});
+    }
+    if (tournee == null || tournee!['statut'] == 'ARCHIVEE') {
       return _erreur(
         404,
         'aucune_tournee_en_cours',
@@ -217,7 +232,21 @@ class FauxServeur {
       );
     }
     if (chemin == 'GET /tournees/en-cours') return _json(200, tournee!);
-    if (chemin.endsWith('/calcul')) return _calculer();
+    if (chemin.endsWith('/calcul')) {
+      final reponse = _calculer(corps);
+      await calculRetenu?.future;
+      return reponse;
+    }
+    if (chemin.endsWith('/statut')) {
+      final id = demande.url.pathSegments.reversed.elementAt(1);
+      points.firstWhere((p) => p['id'] == id)['statut'] = corps['statut'];
+      _archiver();
+      if (reponsePerdue) {
+        reponsePerdue = false;
+        throw http.ClientException('réponse perdue');
+      }
+      return _json(200, tournee!);
+    }
     if (chemin.endsWith('/points')) {
       points.add(
         _nouveauPoint(
@@ -231,9 +260,7 @@ class FauxServeur {
     final point = points.firstWhere((p) => p['id'] == id);
     if (demande.method == 'DELETE') {
       points.remove(point);
-      if (points.isNotEmpty && points.every((p) => p['statut'] != 'A_LIVRER')) {
-        tournee!['statut'] = 'ARCHIVEE';
-      }
+      _archiver();
       return _json(200, tournee!);
     }
     if (point['priorite'] != corps['priorite']) {
@@ -243,7 +270,13 @@ class FauxServeur {
     return _json(200, point);
   }
 
-  http.Response _calculer() {
+  void _archiver() {
+    if (points.isNotEmpty && points.every((p) => p['statut'] != 'A_LIVRER')) {
+      tournee!['statut'] = 'ARCHIVEE';
+    }
+  }
+
+  http.Response _calculer(Map<String, Object?> depart) {
     if (refusCalcul case (final statut, final code, final message)) {
       return _erreur(statut, code, message);
     }
@@ -251,26 +284,56 @@ class FauxServeur {
         [
           ...points.where((p) => p['priorite'] == 'URGENT'),
           ...points.where((p) => p['priorite'] != 'URGENT'),
-        ].where((p) {
+        ].where((p) => p['statut'] == 'A_LIVRER').where((p) {
           p['acces'] = acces[p['libelleRepere']] ?? 'NORMAL';
           p['rangPassage'] = null;
           return p['acces'] != 'INACCESSIBLE';
         }).toList();
+    final faits = points.where((p) => p['statut'] != 'A_LIVRER').length;
     for (final (i, point) in ordre.indexed) {
-      point['rangPassage'] = i + 1;
+      point['rangPassage'] = faits + i + 1;
     }
+    List<Object?> lieu(Map<String, Object?> p) => [
+      p['longitude'],
+      p['latitude'],
+    ];
     tournee!
       ..['engin'] = livreur!['engin']
       ..['statut'] = 'EN_COURS'
+      ..['ecartMaxMetres'] = 50
+      ..['routesEcartees'] = [
+        {
+          'traceGeoJson': {
+            'type': 'MultiLineString',
+            'coordinates': [
+              [
+                [1.2, 6.14],
+                [1.21, 6.14],
+              ],
+            ],
+          },
+        },
+      ]
       ..['itineraire'] = {
         'distanceKm': 12.37,
         'dureeMin': 95,
         'traceGeoJson': {
           'type': 'FeatureCollection',
           'features': [
-            for (final point in ordre)
+            for (final (i, point) in ordre.indexed)
               {
-                'properties': {'pointId': point['id']},
+                'geometry': {
+                  'type': 'LineString',
+                  'coordinates': [
+                    lieu(i == 0 ? depart : ordre[i - 1]),
+                    lieu(point),
+                  ],
+                },
+                'properties': {
+                  'pointId': point['id'],
+                  'distanceKm': 1.5,
+                  'dureeMin': 10,
+                },
               },
           ],
         },
@@ -297,7 +360,67 @@ class FauxGps extends GeolocatorPlatform {
 
   /// Refuse la fenêtre « précision de la position » de Google.
   bool sansGoogle = false;
+
+  /// Laisse cette fenêtre ouverte, sans y répondre.
+  bool ignoreGoogle = false;
+
+  /// Combien de fois cette fenêtre s'est ouverte.
+  int fenetresGoogle = 0;
   int reglagesOuverts = 0;
+
+  double latitude = 6.137;
+  double longitude = 1.212;
+  DateTime _heure = DateTime(2026, 12, 26, 9);
+  StreamController<Position>? _flux;
+
+  /// Le téléphone suit-il la position en ce moment ?
+  bool get suivi => _flux?.hasListener ?? false;
+
+  Position _position(double precision) => Position(
+    latitude: latitude,
+    longitude: longitude,
+    timestamp: _heure,
+    accuracy: precision,
+    altitude: 0,
+    altitudeAccuracy: 0,
+    heading: 0,
+    headingAccuracy: 0,
+    speed: 0,
+    speedAccuracy: 0,
+  );
+
+  /// Le livreur est arrivé ici, [apres] sa position d'avant.
+  void aller(
+    double latitude,
+    double longitude, {
+    Duration apres = const Duration(seconds: 30),
+    double precision = 8,
+  }) {
+    this.latitude = latitude;
+    this.longitude = longitude;
+    _heure = _heure.add(apres);
+    if (suivi) _flux!.add(_position(precision));
+  }
+
+  void couper() {
+    allume = false;
+    _flux!.addError(const LocationServiceDisabledException());
+  }
+
+  @override
+  Stream<Position> getPositionStream({LocationSettings? locationSettings}) {
+    final flux = _flux = StreamController<Position>();
+    if (sansGoogle &&
+        !(locationSettings! as AndroidSettings).forceLocationManager) {
+      fenetresGoogle++;
+      flux.addError(const LocationServiceDisabledException());
+    } else if (trouve &&
+        (!ignoreGoogle ||
+            (locationSettings! as AndroidSettings).forceLocationManager)) {
+      flux.add(_position(8));
+    }
+    return flux.stream;
+  }
 
   @override
   Future<LocationPermission> checkPermission() async =>
@@ -320,20 +443,10 @@ class FauxGps extends GeolocatorPlatform {
     if (sansGoogle &&
         !(locationSettings is AndroidSettings &&
             locationSettings.forceLocationManager)) {
+      fenetresGoogle++;
       throw const LocationServiceDisabledException();
     }
-    return Position(
-      latitude: 6.137,
-      longitude: 1.212,
-      timestamp: DateTime(2026),
-      accuracy: 8,
-      altitude: 0,
-      altitudeAccuracy: 0,
-      heading: 0,
-      headingAccuracy: 0,
-      speed: 0,
-      speedAccuracy: 0,
-    );
+    return _position(8);
   }
 
   @override
@@ -362,6 +475,7 @@ class SansTuiles extends TileProvider {
 
 /// Démarre l'application comme `main()`.
 Future<Compte> demarrer(WidgetTester tester, FauxServeur serveur) async {
+  relirePosition();
   final compte = Compte(serveur.creerApi());
   await compte.demarrer();
   await tester.pumpWidget(Application(key: UniqueKey(), compte: compte));

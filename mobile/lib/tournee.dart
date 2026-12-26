@@ -1,7 +1,9 @@
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
 import 'compte.dart';
+import 'guidage.dart';
 
 enum StatutLivraison {
   aLivrer('A_LIVRER'),
@@ -71,6 +73,54 @@ class PointLivraison {
   final StatutLivraison statut;
 
   bool get aLivrer => statut == StatutLivraison.aLivrer;
+
+  PointLivraison marque(StatutLivraison statut) => PointLivraison(
+    id: id,
+    libelle: libelle,
+    latitude: latitude,
+    longitude: longitude,
+    urgent: urgent,
+    rang: rang,
+    acces: acces,
+    statut: statut,
+  );
+  LatLng get position => LatLng(latitude, longitude);
+}
+
+List<LatLng> _lireLigne(Object? coordonnees) => [
+  // Le GeoJSON écrit la longitude d'abord.
+  for (final paire in coordonnees! as List<Object?>)
+    if (paire case [final num longitude, final num latitude])
+      LatLng(latitude.toDouble(), longitude.toDouble()),
+];
+
+/// Le chemin d'un arrêt au suivant.
+@immutable
+class Etape {
+  const Etape({
+    required this.pointId,
+    required this.ligne,
+    required this.distanceKm,
+    required this.dureeMin,
+  });
+
+  factory Etape.lire(Object? json) {
+    final valeurs = json! as Map<String, Object?>;
+    final infos = valeurs['properties']! as Map<String, Object?>;
+    return Etape(
+      pointId: infos['pointId']! as String,
+      ligne: _lireLigne((valeurs['geometry']! as Map)['coordinates']),
+      distanceKm: (infos['distanceKm']! as num).toDouble(),
+      dureeMin: (infos['dureeMin']! as num).toDouble(),
+    );
+  }
+
+  final String pointId;
+  final List<LatLng> ligne;
+  final double distanceKm;
+
+  /// Embouteillage compris, sans l'arrêt.
+  final double dureeMin;
 }
 
 @immutable
@@ -78,7 +128,7 @@ class Itineraire {
   const Itineraire({
     required this.distanceKm,
     required this.dureeMin,
-    required this.points,
+    required this.etapes,
   });
 
   factory Itineraire.lire(Object? json) {
@@ -87,18 +137,23 @@ class Itineraire {
     return Itineraire(
       distanceKm: (valeurs['distanceKm']! as num).toDouble(),
       dureeMin: valeurs['dureeMin']! as int,
-      points: {
-        for (final etape in trace['features']! as List<Object?>)
-          if (etape case {'properties': {'pointId': final String id}}) id,
-      },
+      etapes: [...(trace['features']! as List<Object?>).map(Etape.lire)],
     );
   }
 
   final double distanceKm;
   final int dureeMin;
 
-  /// Identifiants des points visités.
-  final Set<String> points;
+  /// Dans l'ordre de passage.
+  final List<Etape> etapes;
+
+  /// Temps prévu à chaque arrêt : ce qui n'est pas du trajet.
+  double get arretMin {
+    final trajets = etapes.fold(0.0, (total, e) => total + e.dureeMin);
+    return etapes.isEmpty
+        ? 0
+        : ((dureeMin - trajets) / etapes.length).clamp(0.0, double.infinity);
+  }
 }
 
 @immutable
@@ -108,6 +163,8 @@ class Tournee {
     required this.engin,
     required this.points,
     this.itineraire,
+    this.routesEcartees = const [],
+    this.ecartMaxM,
   });
 
   factory Tournee.lire(Object? json) {
@@ -121,6 +178,15 @@ class Tournee {
           PointLivraison.lire(point),
       ]),
       itineraire: itineraire == null ? null : Itineraire.lire(itineraire),
+      routesEcartees: [
+        for (final route
+            in valeurs['routesEcartees'] as List<Object?>? ?? const [])
+          for (final ligne
+              in ((route! as Map)['traceGeoJson'] as Map)['coordinates']
+                  as List<Object?>)
+            _lireLigne(ligne),
+      ],
+      ecartMaxM: valeurs['ecartMaxMetres'] as int?,
     );
   }
 
@@ -132,6 +198,12 @@ class Tournee {
   final List<PointLivraison> points;
   final Itineraire? itineraire;
 
+  /// Dégradées, ou interdites à cet engin, autour de la tournée (EF4.5).
+  final List<List<LatLng>> routesEcartees;
+
+  /// Écart au chemin qui demande un recalcul. Vide avant le premier calcul.
+  final int? ecartMaxM;
+
   static List<PointLivraison> _ranger(List<PointLivraison> points) => [
     ...points.where((p) => p.rang != null).toList()
       ..sort((a, b) => a.rang!.compareTo(b.rang!)),
@@ -140,15 +212,25 @@ class Tournee {
 
   Iterable<PointLivraison> get restants => points.where((p) => p.aLivrer);
 
+  PointLivraison? get prochain => restants.firstOrNull;
+
+  /// Le chemin vers ce point, s'il y en a un.
+  Etape? etapeVers(PointLivraison point) =>
+      itineraire?.etapes.where((e) => e.pointId == point.id).firstOrNull;
+
   int get livres =>
       points.where((p) => p.statut == StatutLivraison.livre).length;
 
   /// Le dernier calcul tient-il compte de tous les changements ?
   bool aJour(Engin enginActuel) =>
       engin == enginActuel &&
-      restants.every((p) => p.acces != null) &&
-      (itineraire?.points ?? const {}).every(
-        (id) => points.any((p) => p.id == id),
+      restants.every(
+        (p) =>
+            p.acces == Acces.inaccessible ||
+            (p.acces != null && etapeVers(p) != null),
+      ) &&
+      (itineraire?.etapes ?? const []).every(
+        (e) => points.any((p) => p.id == e.pointId),
       );
 
   Tournee avec({List<PointLivraison>? points}) => Tournee(
@@ -156,6 +238,8 @@ class Tournee {
     engin: engin,
     points: points ?? this.points,
     itineraire: itineraire,
+    routesEcartees: routesEcartees,
+    ecartMaxM: ecartMaxM,
   );
 }
 
@@ -202,6 +286,12 @@ class Tournees extends ChangeNotifier {
   Totaux? _totaux;
   bool _chargee = false;
 
+  /// Kilomètres de la tournée, additionnés par le téléphone.
+  final compteur = Compteur();
+
+  /// D'où le dernier calcul est parti, s'il a été fait depuis l'ouverture.
+  LatLng? _departCalcul;
+
   /// Avance à chaque changement : une lecture partie avant ne l'écrase pas.
   int _version = 0;
 
@@ -215,6 +305,8 @@ class Tournees extends ChangeNotifier {
   Tournee? get enCours => _enCours;
   Totaux? get totaux => _totaux;
 
+  LatLng? get departCalcul => _departCalcul;
+
   /// Faux tant que le serveur n'a pas dit s'il y a une tournée.
   bool get chargee => _chargee;
 
@@ -225,6 +317,39 @@ class Tournees extends ChangeNotifier {
     _enCours = recue;
     _chargee = true;
     notifyListeners();
+    await _solder();
+  }
+
+  /// Envoie les kilomètres des tournées terminées (EF8.2). Sans réseau, ils
+  /// attendent le prochain chargement.
+  Future<void> _solder({bool finie = false}) async {
+    var envoye = finie;
+    await compteur.lire();
+    if (!_chargee) return;
+    if (compteur.tournee != _enCours?.id) compteur.finir();
+    for (final MapEntry(key: id, value: km) in {
+      ...compteur.enAttente,
+    }.entries) {
+      try {
+        await api.envoyer(
+          'PUT',
+          '/tournees/$id/distance',
+          corps: {'distanceParcourueKm': km},
+        );
+        envoye = true;
+      } on ErreurApi catch (e) {
+        // Tournée d'un autre compte ou total refusé : insister ne sert à rien.
+        if (!const {404, 409, 422}.contains(e.statut)) break;
+      }
+      compteur.enAttente.remove(id);
+    }
+    await compteur.garder();
+    if (!envoye) return;
+    try {
+      await chargerTotaux();
+    } on ErreurApi {
+      // L'accueil les redemandera.
+    }
   }
 
   Future<Tournee?> _lireEnCours() async {
@@ -329,8 +454,38 @@ class Tournees extends ChangeNotifier {
           ? null
           : t.avec(points: [...t.points.where((p) => p.id != point.id)]),
     );
+    if (finie) await _solder(finie: true);
     return finie;
   });
+
+  /// Marque une livraison, ou annule un marquage (EF2.4). Rend vrai si c'était
+  /// la dernière : la tournée est terminée (EF2.5).
+  Future<bool> marquer(PointLivraison point, StatutLivraison statut) =>
+      _changer(() async {
+        final id = _enCours!.id;
+        final etat = await api.envoyer(
+          'PUT',
+          '/tournees/$id/points/${point.id}/statut',
+          corps: {
+            'statut': statut.code,
+            'marqueLe': DateTime.now().toUtc().toIso8601String(),
+          },
+        );
+        final finie = etat is Map && etat['statut'] == 'ARCHIVEE';
+        _remplacer(
+          id,
+          (t) => finie
+              ? null
+              : t.avec(
+                  points: [
+                    for (final p in t.points)
+                      p.id == point.id ? p.marque(statut) : p,
+                  ],
+                ),
+        );
+        if (finie) await _solder(finie: true);
+        return finie;
+      });
 
   /// Demande au serveur l'ordre de passage, depuis la position donnée (EF7.1).
   Future<void> calculer({
@@ -338,6 +493,7 @@ class Tournees extends ChangeNotifier {
     required double longitude,
   }) => _changer(() async {
     final id = _enCours!.id;
+    final version = _version;
     final recue = Tournee.lire(
       await api.envoyer(
         'POST',
@@ -347,7 +503,10 @@ class Tournees extends ChangeNotifier {
         delai: const Duration(seconds: 45),
       ),
     );
-    _remplacer(id, (_) => recue);
+    // Un colis marqué pendant le calcul : cette réponse est déjà dépassée.
+    if (version != _version) await charger();
+    _departCalcul = LatLng(latitude, longitude);
+    if (version == _version) _remplacer(id, (_) => recue);
   });
 
   Future<List<Lieu>> chercher(String texte) async => [
@@ -382,6 +541,8 @@ class Tournees extends ChangeNotifier {
     _enCours = null;
     _totaux = null;
     _chargee = false;
+    _departCalcul = null;
+    compteur.oublierPosition();
     notifyListeners();
   }
 
