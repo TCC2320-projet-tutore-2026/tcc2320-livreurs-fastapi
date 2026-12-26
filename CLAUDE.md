@@ -46,6 +46,7 @@ cd api
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 alembic upgrade head      # applique les migrations
+python -m app.chargement  # rues et lieux de Lomé, relançable sans perdre les signalements
 fastapi dev main.py
 pytest                    # vide et n'utilise que la base tcc2320_test
 alembic revision --autogenerate -m "ajouter la table livreur"
@@ -77,9 +78,10 @@ flutter test
 
 Points que les documents laissent ouverts ou contradictoires.
 
-- **Carte : Valhalla + OpenStreetMap.** Valhalla tourne dans Docker et fournit temps et chemins, avec les profils moto et voiture. Tous les appels passent par un seul module de l'API. Essai concluant sur Lomé : voir « Ce qu'on sait de Valhalla » ci-dessous.
-- **Une route = une rue d'OpenStreetMap**, coupée en morceaux d'environ 500 m au plus quand elle est plus longue, à un carrefour quand c'est possible. Les routes de Lomé (environ 28 000) sont chargées dans notre base depuis le fichier `.osm.pbf`.
-- **Lieux repères dans notre base**, chargés depuis le même fichier (environ 10 000 lieux nommés à Lomé). La recherche (`app/lieux.py`, extension PostgreSQL `pg_trgm`) ignore les accents et tolère les fautes (« Deckon » doit trouver « Dékon »). Remplir `nomRecherche` avec `normaliser()`.
+- **Carte : Valhalla + OpenStreetMap.** Valhalla tourne dans Docker et fournit temps et chemins, avec les profils moto et voiture. Tous les appels passent par `app/carte.py`, qui lève `CarteIndisponible` (503) en cas de panne et rend `None` quand aucun chemin n'existe. Essai concluant sur Lomé : voir « Ce qu'on sait de Valhalla » ci-dessous.
+- **Une route = une rue d'OpenStreetMap**, coupée en morceaux d'environ 500 m quand elle est plus longue, toujours à un carrefour. Un tronçon plus long sans carrefour reste entier (488 routes sur 29 991). `app/chargement.py` les charge depuis le fichier `.osm.pbf`. `identifiantExterne` vaut `way_id/nœud de départ` ; `traceGeoJson` est un `MultiLineString` dont chaque ligne est un tronçon de Valhalla, ce qui donne les points à exclure. Une route disparue de la carte mais signalée est gardée.
+- **Lieux repères dans notre base**, chargés depuis le même fichier (9 382 lieux nommés, doublons à moins de 150 m fusionnés). La recherche (`app/lieux.py`, extension PostgreSQL `pg_trgm`) ignore les accents et tolère les fautes (« Deckon » doit trouver « Dékon »). Remplir `nomRecherche` avec `normaliser()`.
+- **Zone de Lomé** : `ZONE_LOME` dans `app/geographie.py`, un contour tracé par nous car le Grand Lomé manque dans OpenStreetMap (frontière du Ghana, côte, jusqu'à Adétikopé et Kpogan). Tout point reçu passe par `refuser_hors_de_lome`.
 - **Base : SQLAlchemy + Alembic.** Tout changement de schéma passe par une migration, qui ne perd jamais de signalement ni d'historique.
 - **« Route praticable » dépend de l'engin.** La déclaration lève l'état dégradé pour tous, mais l'interdiction seulement pour l'engin de son auteur. Enregistrer cet engin dans `enginConcerne` au moment du signalement, car le livreur peut en changer.
 - **Embouteillage** : les signalements concordent s'ils portent sur la même route, le même jour de la semaine et la même tranche d'une heure.
@@ -101,6 +103,7 @@ Mesuré à l'étape 2, version 3.9.3, carte du Togo.
 - Destination sur une rue écartée : Valhalla y termine parfois quand même son trajet, ou répond qu'aucun chemin n'existe. C'est à notre moteur de le détecter pour avertir ou signaler le point inaccessible.
 - Écarter une rue donne parfois un trajet un peu plus rapide, car Valhalla optimise un coût et pas seulement le temps. Ne pas supposer que le détour est toujours plus long.
 - Embouteillages : comparer deux matrices, avec et sans les rues engorgées écartées.
+- Rechargé et mesuré à l'étape 7 : 524 rues écartées sur 524 ont été évitées, et toutes les rues empruntées dans la zone sont dans notre table. Dans 4 % des cas, la matrice et l'itinéraire donnent des durées qui diffèrent de plus de 10 %.
 - Les profils `auto` et `motorcycle` ont donné les mêmes trajets dans nos essais ; ce sont nos interdictions par engin qui font la différence.
 - Temps de réponse : environ 2 s pour la matrice de 30 points, moins d'1 s pour le chemin, même avec 1000 exclusions. Limite : 50 points par calcul.
 - Les identifiants de tronçon de Valhalla changent quand la carte est reconstruite : ne jamais les stocker. Le `way_id` d'OpenStreetMap, renvoyé par `/locate`, est l'identifiant à utiliser.
@@ -195,10 +198,11 @@ Ne pas ajouter : accès pour clients, commerçants ou entreprises ; autre ville 
 - Vocabulaire métier en français, avec les noms du modèle ci-dessus (`Tournee`, `PointLivraison`), sans accents dans les identifiants. Textes affichés en français.
 - `snake_case` en Python et en base ; `camelCase` en Dart, en TypeScript et dans le JSON de l'API.
 - Dates stockées en UTC avec fuseau (Lomé est à UTC+0 toute l'année).
-- **API, organisation** : `main.py` assemble l'application ; `app/routes/` contient un fichier par domaine, `app/base.py` la session (`SessionBase`), `app/modeles.py` les tables, `app/enumerations.py` les types et statuts, `app/configuration.py` les réglages. Dans les tests, utiliser les fixtures `client` et `session`, annulées après chaque test, et `inscrire()`, qui crée un livreur connecté.
+- **API, organisation** : `main.py` assemble l'application ; `app/routes/` contient un fichier par domaine, `app/base.py` la session (`SessionBase`), `app/modeles.py` les tables, `app/enumerations.py` les types et statuts, `app/configuration.py` les réglages. Dans les tests, utiliser les fixtures `client` et `session`, annulées après chaque test, et `inscrire()`, qui crée un livreur connecté. Valhalla y est remplacé par un faux (`test_carte.py`) ; `test_carte_reelle.py` parle au vrai et s'ignore s'il est éteint.
 - **API, erreurs** : lever `ErreurApi(statut, code, message)`. Toute erreur sort sous la forme `{code, message, champs}`, en français (`app/erreurs.py`).
 - **API, accès** : toute route demande `LivreurConnecte` (`app/securite.py`), qui refuse aussi un compte suspendu. Une route volontairement ouverte s'ajoute à `ROUTES_OUVERTES` dans `api/tests/test_comptes.py`, sinon un test échoue. Le jeton est une valeur aléatoire dont seule l'empreinte est en base, valable 30 jours et prolongée à l'usage.
 - **API, données d'un livreur** : filtrer toujours sur `livreur_id` ; ce qui est à un autre répond 404, comme s'il n'existait pas. Toute modification d'une tournée passe par `_tournee_du_livreur(..., modifier=True)`, qui la verrouille.
+- **API, positions** : couples `(latitude, longitude)` partout dans le code, `[longitude, latitude]` seulement dans le GeoJSON. Une position reçue passe dans le corps d'un POST, jamais dans l'adresse, que le serveur écrit dans son journal.
 - **API, limites d'essais** : appeler `verrouiller_email` avant de compter, sinon des demandes simultanées contournent la limite.
 - **API, données échangées** : hériter de `Schema` (`app/schemas.py`), qui produit le camelCase et refuse les champs inconnus ; `Texte` pour tout texte saisi. Décrire les erreurs d'une route avec `responses=reponses_erreur(...)`.
 - **API** : types partout, schémas Pydantic en entrée et en sortie. La logique du moteur et de la validation reste dans des fonctions testables sans HTTP.

@@ -15,6 +15,14 @@ pip install -r requirements.txt
 alembic upgrade head
 ```
 
+4. Télécharger la carte et lancer Valhalla (voir `valhalla/README.md`), puis charger les rues et les lieux de Lomé, en 20 secondes environ :
+
+```powershell
+python -m app.chargement
+```
+
+À relancer quand la carte est mise à jour : les signalements ne sont pas perdus.
+
 Démarrer :
 
 ```powershell
