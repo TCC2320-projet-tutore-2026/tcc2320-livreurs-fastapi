@@ -25,6 +25,8 @@ def _preparer_base_de_test() -> None:
     # Le vrai compte Gmail ne doit jamais servir pendant les tests.
     os.environ["GMAIL_ADRESSE"] = "projet@exemple.tg"
     os.environ["GMAIL_MOT_DE_PASSE"] = "mot-de-passe-gmail"
+    # Seuls les tests de test_carte_reelle.py parlent au vrai Valhalla.
+    os.environ["VALHALLA_URL"] = "http://127.0.0.1:9"
 
 
 _preparer_base_de_test()

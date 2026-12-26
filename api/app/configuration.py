@@ -21,6 +21,7 @@ class Configuration(BaseSettings):
     database_url: str = Field(repr=False)
     gmail_adresse: str
     gmail_mot_de_passe: SecretStr
+    valhalla_url: str = "http://127.0.0.1:8002"
 
 
 @lru_cache
