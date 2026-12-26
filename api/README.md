@@ -23,6 +23,12 @@ python -m app.chargement
 
 À relancer quand la carte est mise à jour : les signalements ne sont pas perdus.
 
+5. Créer son compte administrateur (la même commande sert à changer un mot de passe oublié) :
+
+```powershell
+python -m app.administrateur
+```
+
 Démarrer :
 
 ```powershell

@@ -47,6 +47,7 @@ cd api
 pip install -r requirements.txt
 alembic upgrade head      # applique les migrations
 python -m app.chargement  # rues et lieux de Lomé, relançable sans perdre les signalements
+python -m app.administrateur  # crée un administrateur ou change son mot de passe
 fastapi dev main.py
 pytest                    # vide et n'utilise que la base tcc2320_test
 alembic revision --autogenerate -m "ajouter la table livreur"
@@ -113,6 +114,13 @@ Points que les documents laissent ouverts ou contradictoires.
 - Le même signalement renvoyé dans les 5 minutes n'est pas enregistré deux fois.
 - La ligne de la route est verrouillée pendant le décompte.
 
+### L'administration (`app/routes/administration.py`)
+
+- Les sessions des administrateurs ont leur propre table et durent 12 heures, sans prolongation. Un jeton de livreur n'ouvre aucune route `/administration`, et l'inverse non plus.
+- Les comptes repérés sont tous ceux qui ont au moins un signalement `CONTREDIT`, plus les comptes suspendus. La position du livreur n'est pas montrée, seulement la rue.
+- Paramètres : l'API est plus stricte que la base (`seuilValidation` de 2 à 20, car RG3 veut plusieurs livreurs). Un nouveau seuil s'applique au prochain signalement reçu, sans relire les anciens. `ecartMaxMetres` parvient au téléphone avec la tournée en cours.
+- Statistiques (`app/statistiques.py`) : un livreur est actif s'il a commencé une tournée ou envoyé un signalement. L'écart entre fin prévue et fin réelle est une médiane, calculée sur le dernier itinéraire ; `medianParArretMin` est ce qu'il faudrait ajouter à `dureeArretMin`.
+
 ### Ce qu'on sait de Valhalla
 
 Mesuré à l'étape 2, version 3.9.3, carte du Togo.
@@ -142,10 +150,11 @@ Chaque classe donne une table, sauf `MoteurOptimisation`, qui ne conserve rien. 
 - `Parametres` : voir le tableau plus bas
 - `CodeOtp` (livreur) : codeHache, creeLe, expireLe, utiliseLe, essais
 - `SessionLivreur` (livreur) : jetonHache, expireLe
+- `SessionAdministrateur` (administrateur) : jetonHache, expireLe
 - `EchecConnexion` : emailHache, horodatage
 - `LieuRepere` : identifiantExterne, nom, nomRecherche (minuscules, sans accents), categorie, latitude, longitude
 
-`CodeOtp`, `SessionLivreur`, `EchecConnexion`, `LieuRepere`, `Livreur.dateFermeture`, `PointLivraison.ajouteLe` (ordre de saisie, avant tout calcul), `PointLivraison.acces` (constaté par le dernier calcul) et `Signalement.valideLe` (reste rempli après `LEVE`) ne figurent pas dans le dossier de conception. Un compte fermé garde sa ligne, avec nom, email et mot de passe vidés.
+`CodeOtp`, `SessionLivreur`, `SessionAdministrateur`, `EchecConnexion`, `LieuRepere`, `Livreur.dateFermeture`, `PointLivraison.ajouteLe` (ordre de saisie, avant tout calcul), `PointLivraison.acces` (constaté par le dernier calcul) et `Signalement.valideLe` (reste rempli après `LEVE`) ne figurent pas dans le dossier de conception. Un compte fermé garde sa ligne, avec nom, email et mot de passe vidés.
 
 | Type | Valeurs |
 |---|---|
@@ -220,7 +229,7 @@ Ne pas ajouter : accès pour clients, commerçants ou entreprises ; autre ville 
 - Dates stockées en UTC avec fuseau (Lomé est à UTC+0 toute l'année).
 - **API, organisation** : `main.py` assemble l'application ; `app/routes/` contient un fichier par domaine, `app/base.py` la session (`SessionBase`), `app/modeles.py` les tables, `app/enumerations.py` les types et statuts, `app/configuration.py` les réglages. Dans les tests, utiliser les fixtures `client` et `session`, annulées après chaque test, et `inscrire()`, qui crée un livreur connecté. Valhalla y est remplacé par un faux (`test_carte.py`) ; `test_carte_reelle.py` parle au vrai et s'ignore s'il est éteint.
 - **API, erreurs** : lever `ErreurApi(statut, code, message)`. Toute erreur sort sous la forme `{code, message, champs}`, en français (`app/erreurs.py`).
-- **API, accès** : toute route demande `LivreurConnecte` (`app/securite.py`), qui refuse aussi un compte suspendu, ou `LivreurLocalise` si elle reçoit la position du livreur : elle exige en plus le consentement. Une route volontairement ouverte s'ajoute à `ROUTES_OUVERTES` dans `api/tests/test_comptes.py`, sinon un test échoue. Le jeton est une valeur aléatoire dont seule l'empreinte est en base, valable 30 jours et prolongée à l'usage.
+- **API, accès** : toute route demande `LivreurConnecte` (`app/securite.py`), qui refuse aussi un compte suspendu, ou `LivreurLocalise` si elle reçoit la position du livreur : elle exige en plus le consentement. Les routes d'administration demandent `AdministrateurConnecte`. Une route volontairement ouverte s'ajoute à `ROUTES_OUVERTES` dans `api/tests/test_comptes.py`, sinon un test échoue. Le jeton est une valeur aléatoire dont seule l'empreinte est en base, valable 30 jours et prolongée à l'usage.
 - **API, données d'un livreur** : filtrer toujours sur `livreur_id` ; ce qui est à un autre répond 404, comme s'il n'existait pas. Toute modification d'une tournée passe par `_tournee_du_livreur(..., modifier=True)`, qui la verrouille.
 - **API, positions** : couples `(latitude, longitude)` partout dans le code, `[longitude, latitude]` seulement dans le GeoJSON. Une position reçue passe dans le corps d'un POST, jamais dans l'adresse, que le serveur écrit dans son journal.
 - **API, limites d'essais** : appeler `verrouiller_email` avant de compter, sinon des demandes simultanées contournent la limite.
