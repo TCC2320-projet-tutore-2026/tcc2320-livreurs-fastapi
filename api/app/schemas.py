@@ -1,6 +1,13 @@
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    StringConstraints,
+)
 from pydantic.alias_generators import to_camel
 
 
@@ -27,3 +34,6 @@ Texte = Annotated[
     StringConstraints(strip_whitespace=True, min_length=1),
     AfterValidator(_sans_caractere_de_controle),
 ]
+
+Email = Annotated[EmailStr, AfterValidator(str.lower)]
+NouveauMotDePasse = Annotated[str, Field(min_length=8, max_length=128)]

@@ -19,6 +19,11 @@ class ReponseErreur(BaseModel):
     champs: dict[str, str] = {}
 
 
+def reponses_erreur(*statuts: int) -> dict[int | str, dict[str, Any]]:
+    """Décrit dans la documentation les erreurs prévues d'une route."""
+    return {statut: {"model": ReponseErreur} for statut in statuts}
+
+
 class ErreurApi(Exception):
     """Erreur prévue, à lever depuis n'importe quelle partie de l'API."""
 
@@ -51,6 +56,7 @@ MESSAGES_VALIDATION = {
     "string_type": "Ce champ doit être un texte.",
     "string_too_short": "Ce champ doit contenir au moins {min_length} caractère(s).",
     "string_too_long": "Ce champ doit contenir au plus {max_length} caractère(s).",
+    "string_pattern_mismatch": "Ce champ n'a pas le bon format.",
     "greater_than": "La valeur doit être supérieure à {gt}.",
     "greater_than_equal": "La valeur doit être au moins {ge}.",
     "less_than": "La valeur doit être inférieure à {lt}.",

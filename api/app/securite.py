@@ -74,10 +74,17 @@ def fermer_sessions(session: Session, livreur: Livreur) -> None:
     )
 
 
+def verrouiller_email(session: Session, email: str) -> None:
+    """Traite une demande à la fois par email, jusqu'à la fin de la transaction.
+
+    Sans cela, des demandes simultanées contourneraient les limites d'essais.
+    """
+    session.execute(select(func.pg_advisory_xact_lock(func.hashtext(empreinte(email)))))
+
+
 def refuser_si_trop_d_essais(session: Session, email: str) -> None:
     """À appeler avant de vérifier un mot de passe."""
-    # Un essai à la fois par email : des essais simultanés contourneraient la limite.
-    session.execute(select(func.pg_advisory_xact_lock(func.hashtext(empreinte(email)))))
+    verrouiller_email(session, email)
     limite = datetime.now(UTC) - FENETRE_ESSAIS
     session.execute(delete(EchecConnexion).where(EchecConnexion.horodatage < limite))
     echecs = session.scalar(

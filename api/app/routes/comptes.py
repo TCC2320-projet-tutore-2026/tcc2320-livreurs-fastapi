@@ -5,15 +5,15 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter
-from pydantic import AfterValidator, EmailStr, Field
+from pydantic import Field
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.base import SessionBase
 from app.enumerations import StatutTournee, TypeEngin
-from app.erreurs import ErreurApi, ReponseErreur
+from app.erreurs import ErreurApi, reponses_erreur
 from app.modeles import CodeOtp, Livreur, Tournee
-from app.schemas import Schema, Texte
+from app.schemas import Email, NouveauMotDePasse, Schema, Texte
 from app.securite import (
     LivreurConnecte,
     SessionOuverte,
@@ -30,8 +30,6 @@ from app.securite import (
 routeur = APIRouter(tags=["Comptes"])
 
 Nom = Annotated[Texte, Field(max_length=100)]
-Email = Annotated[EmailStr, AfterValidator(str.lower)]
-NouveauMotDePasse = Annotated[str, Field(min_length=8, max_length=128)]
 MotDePasse = Annotated[str, Field(max_length=128)]
 
 
@@ -75,17 +73,13 @@ class Connexion(Schema):
     livreur: Profil
 
 
-def _erreurs(*statuts: int) -> dict[int | str, dict[str, type[ReponseErreur]]]:
-    return {statut: {"model": ReponseErreur} for statut in statuts}
-
-
 def _noter_consentement(livreur: Livreur, accord: bool) -> None:
     if accord != livreur.consentement_gps:
         livreur.consentement_gps = accord
         livreur.date_consentement = datetime.now(UTC) if accord else None
 
 
-@routeur.post("/inscription", status_code=201, responses=_erreurs(409))
+@routeur.post("/inscription", status_code=201, responses=reponses_erreur(409))
 def s_inscrire(donnees: Inscription, session: SessionBase) -> Connexion:
     livreur = Livreur(
         nom=donnees.nom,
@@ -109,7 +103,7 @@ def s_inscrire(donnees: Inscription, session: SessionBase) -> Connexion:
     return Connexion(jeton=jeton, livreur=Profil.model_validate(livreur))
 
 
-@routeur.post("/connexion", responses=_erreurs(401, 403, 429))
+@routeur.post("/connexion", responses=reponses_erreur(401, 403, 429))
 def se_connecter(donnees: Identifiants, session: SessionBase) -> Connexion:
     refuser_si_trop_d_essais(session, donnees.email)
     livreur = session.scalar(
@@ -129,18 +123,18 @@ def se_connecter(donnees: Identifiants, session: SessionBase) -> Connexion:
     return Connexion(jeton=jeton, livreur=Profil.model_validate(livreur))
 
 
-@routeur.post("/deconnexion", status_code=204, responses=_erreurs(401))
+@routeur.post("/deconnexion", status_code=204, responses=reponses_erreur(401))
 def se_deconnecter(ouverte: SessionOuverte, session: SessionBase) -> None:
     session.delete(ouverte)
     session.commit()
 
 
-@routeur.get("/moi", responses=_erreurs(401, 403))
+@routeur.get("/moi", responses=reponses_erreur(401, 403))
 def consulter_profil(livreur: LivreurConnecte) -> Profil:
     return Profil.model_validate(livreur)
 
 
-@routeur.put("/moi", responses=_erreurs(401, 403))
+@routeur.put("/moi", responses=reponses_erreur(401, 403))
 def modifier_profil(
     donnees: ProfilModifie, livreur: LivreurConnecte, session: SessionBase
 ) -> Profil:
@@ -150,7 +144,7 @@ def modifier_profil(
     return Profil.model_validate(livreur)
 
 
-@routeur.put("/moi/consentement", responses=_erreurs(401, 403))
+@routeur.put("/moi/consentement", responses=reponses_erreur(401, 403))
 def modifier_consentement(
     donnees: Consentement, livreur: LivreurConnecte, session: SessionBase
 ) -> Profil:
@@ -160,7 +154,7 @@ def modifier_consentement(
     return Profil.model_validate(livreur)
 
 
-@routeur.post("/moi/fermeture", status_code=204, responses=_erreurs(401, 403, 429))
+@routeur.post("/moi/fermeture", status_code=204, responses=reponses_erreur(401, 403, 429))
 def fermer_compte(
     donnees: Fermeture, livreur: LivreurConnecte, session: SessionBase
 ) -> None:
