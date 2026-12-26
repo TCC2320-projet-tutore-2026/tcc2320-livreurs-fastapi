@@ -1,0 +1,30 @@
+# Calcul des temps et des chemins, sur la carte OpenStreetMap du Togo.
+name: tcc2320
+
+services:
+  valhalla:
+    image: ghcr.io/valhalla/valhalla-scripted:3.9.3
+    ports:
+      - "127.0.0.1:8002:8002"
+    # Nos réglages remplacent ceux par défaut ; Valhalla complète le reste au démarrage.
+    entrypoint:
+      - bash
+      - -c
+      - cp /reglages.json /custom_files/valhalla.json && exec /valhalla/scripts/docker-entrypoint.sh build_tiles
+    volumes:
+      - ./valhalla/reglages.json:/reglages.json:ro
+      # Les fichiers construits restent dans Docker : les écrire sur un disque Windows est très lent.
+      - valhalla:/custom_files
+      - ./valhalla/donnees/togo-latest.osm.pbf:/custom_files/togo-latest.osm.pbf:ro
+    environment:
+      # Reconstruit la carte seulement si le fichier .osm.pbf a changé.
+      use_tiles_ignore_pbf: "False"
+      force_rebuild: "False"
+      build_admins: "True"
+      build_elevation: "False"
+      build_time_zones: "False"
+      build_transit: "False"
+      server_threads: "4"
+
+volumes:
+  valhalla:

@@ -10,3 +10,6 @@
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Carte du Togo et fichiers construits par Valhalla
+/valhalla/donnees/
