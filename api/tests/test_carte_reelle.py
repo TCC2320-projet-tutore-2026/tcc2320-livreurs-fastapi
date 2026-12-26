@@ -7,6 +7,7 @@ from app import carte
 from app.carte import calculer_matrice, tracer_chemins, trouver_voies_proches
 from app.enumerations import TypeEngin
 from app.geographie import distance_au_trace_m, distance_m
+from app.routes.tournees import POINTS_A_LIVRER_MAX
 
 URL = "http://127.0.0.1:8002"
 GARE, COLOMBE, AEROPORT = (6.1304, 1.2198), (6.1495, 1.2300), (6.1669, 1.2505)
@@ -33,6 +34,19 @@ def test_matrice_et_chemins_concordent(engin: TypeEngin) -> None:
         assert chemin.trajet.distance_km == pytest.approx(trajet.distance_km, rel=0.1)
     assert distance_m(chemins[0].trace[0], GARE) < 50
     assert distance_m(chemins[1].trace[-1], AEROPORT) < 50
+
+
+@pytest.mark.parametrize("engin", TypeEngin)
+def test_tournee_pleine(engin: TypeEngin) -> None:
+    """Par défaut, Valhalla accepte bien moins d'arrêts en voiture qu'à moto."""
+    arrets = [
+        (GARE[0] + 0.001 * (i // 7), GARE[1] + 0.001 * (i % 7))
+        for i in range(POINTS_A_LIVRER_MAX + 1)
+    ]
+    chemins = tracer_chemins(arrets, engin)
+    assert chemins is not None and len(chemins) == POINTS_A_LIVRER_MAX
+    matrice = calculer_matrice(arrets, arrets, engin)
+    assert len(matrice) == len(arrets)
 
 
 def test_rue_evitee() -> None:
