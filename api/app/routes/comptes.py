@@ -133,3 +133,28 @@ def se_connecter(donnees: Identifiants, session: SessionBase) -> Connexion:
 def se_deconnecter(ouverte: SessionOuverte, session: SessionBase) -> None:
     session.delete(ouverte)
     session.commit()
+
+
+@routeur.get("/moi", responses=_erreurs(401, 403))
+def consulter_profil(livreur: LivreurConnecte) -> Profil:
+    return Profil.model_validate(livreur)
+
+
+@routeur.put("/moi", responses=_erreurs(401, 403))
+def modifier_profil(
+    donnees: ProfilModifie, livreur: LivreurConnecte, session: SessionBase
+) -> Profil:
+    livreur.nom = donnees.nom
+    livreur.engin = donnees.engin
+    session.commit()
+    return Profil.model_validate(livreur)
+
+
+@routeur.put("/moi/consentement", responses=_erreurs(401, 403))
+def modifier_consentement(
+    donnees: Consentement, livreur: LivreurConnecte, session: SessionBase
+) -> Profil:
+    """Donne ou retire l'accord à la géolocalisation (EF1.4)."""
+    _noter_consentement(livreur, donnees.accord)
+    session.commit()
+    return Profil.model_validate(livreur)
