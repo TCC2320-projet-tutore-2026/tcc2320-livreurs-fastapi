@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ChevronDown, MapPin } from 'lucide-react'
-import type { CompteRepere, SignalementContredit } from './api.ts'
+import type { CompteRepere, Decision, SignalementContredit } from './api.ts'
 import { appeler } from './api.ts'
 import { Alerte, Attente, Dialogue, ErreurEnvoi } from './composants.tsx'
 import { accorder, formaterDate, useAnnonce, useDonnees, useEnvoi } from './outils.ts'
@@ -101,7 +101,7 @@ export default function Comptes() {
                   </button>
                 )}
               </div>
-              {ouvert === compte.id && <Detail compte={compte} />}
+              {ouvert === compte.id && <Detail key={compte.statutCompte} compte={compte} />}
             </li>
           ))}
         </ul>
@@ -125,6 +125,7 @@ function Detail({ compte }: { compte: CompteRepere }) {
   const { donnees, erreur } = useDonnees<SignalementContredit[]>(
     `/livreurs/${compte.id}/signalements-contredits`,
   )
+  const decisions = useDonnees<Decision[]>(`/livreurs/${compte.id}/decisions`)
   return (
     <div className="detail">
       {compte.motifSuspension && (
@@ -132,7 +133,15 @@ function Detail({ compte }: { compte: CompteRepere }) {
           <strong>Motif de la suspension :</strong> {compte.motifSuspension}
         </p>
       )}
-      {erreur && <Alerte>{erreur}</Alerte>}
+      {decisions.erreur && <Alerte>{decisions.erreur}</Alerte>}
+      {decisions.donnees?.map(({ type, motif, priseLe, nomAdministrateur }) => (
+        <p key={priseLe} className="discret">
+          {type === 'SUSPENSION' ? 'Suspendu' : 'Réactivé'} par {nomAdministrateur},{' '}
+          <time dateTime={priseLe}>{formaterDate(priseLe)}</time>
+          {motif && motif !== compte.motifSuspension && ` : ${motif}`}
+        </p>
+      ))}
+      {erreur && !decisions.erreur && <Alerte>{erreur}</Alerte>}
       {!donnees && !erreur && <p className="discret">Chargement des signalements</p>}
       {donnees?.length === 0 && <p className="discret">Aucun signalement contredit.</p>}
       {donnees && donnees.length > 0 && (

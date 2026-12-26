@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test } from 'vitest'
 import App from '../App.tsx'
-import type { CompteRepere, Membre, Reglages, Statistiques } from '../api.ts'
+import type { CompteRepere, Decision, Membre, Reglages, Statistiques } from '../api.ts'
 import { erreur, simulerLApi } from './faux-serveur.ts'
 
 const AMA = { id: 'ama', nom: 'Ama', email: 'ama@exemple.tg' }
@@ -184,13 +184,21 @@ test('comptes repérés : détail, suspendre, réactiver', async () => {
       },
     ],
   ]
+  const decisions: Decision[] = []
+  serveur['GET /livreurs/kossi/decisions'] = () => [200, [...decisions]]
   serveur['PUT /livreurs/kossi/suspension'] = (corps) => {
+    const { motif } = corps as { motif: string }
     kossi.statutCompte = 'SUSPENDU'
-    kossi.motifSuspension = (corps as { motif: string }).motif
+    kossi.motifSuspension = motif
+    const priseLe = '2026-12-26T08:00:00Z'
+    decisions.unshift({ type: 'SUSPENSION', motif, priseLe, nomAdministrateur: 'Awa' })
     return [200, {}]
   }
   serveur['DELETE /livreurs/kossi/suspension'] = () => {
     kossi.statutCompte = 'ACTIF'
+    kossi.motifSuspension = null
+    const priseLe = '2026-12-26T09:00:00Z'
+    decisions.unshift({ type: 'REACTIVATION', motif: null, priseLe, nomAdministrateur: 'Yao' })
     return [200, {}]
   }
   const { appels, souris } = await ouvrir('comptes')
@@ -211,9 +219,13 @@ test('comptes repérés : détail, suspendre, réactiver', async () => {
   expect(appels.find((appel) => appel.route.startsWith('PUT'))?.corps).toEqual({
     motif: 'Faux signalements',
   })
+  await screen.findByText(/^Suspendu par Awa/)
 
   await souris.click(await screen.findByRole('button', { name: 'Réactiver' }))
   await screen.findByRole('button', { name: 'Suspendre' })
+  await screen.findByText(/^Réactivé par Yao/)
+  // Le motif n'est plus affiché plus haut : il se lit dans la décision.
+  expect(screen.getByText(/^Suspendu par Awa.* : Faux signalements$/)).toBeTruthy()
 })
 
 test('paramètres : valeurs contrôlées puis enregistrées', async () => {

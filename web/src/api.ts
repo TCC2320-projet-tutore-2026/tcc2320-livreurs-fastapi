@@ -27,6 +27,13 @@ export interface CompteRepere {
   nombreSignalements: number
 }
 
+export interface Decision {
+  type: 'SUSPENSION' | 'REACTIVATION'
+  motif: string | null
+  priseLe: string
+  nomAdministrateur: string
+}
+
 export interface SignalementContredit {
   id: string
   type: 'ROUTE_DEGRADEE' | 'EMBOUTEILLAGE' | 'VOIE_INTERDITE' | 'ROUTE_PRATICABLE'
