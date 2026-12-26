@@ -66,7 +66,8 @@ pnpm build        # vérifie aussi les types
 # Mobile
 cd mobile
 flutter pub get
-flutter run
+flutter run                                 # émulateur ou téléphone Android
+flutter run -d chrome --web-port 5174       # écrans ; l'API refuse tout autre port
 flutter analyze
 flutter test
 ```
@@ -121,7 +122,7 @@ Points que les documents laissent ouverts ou contradictoires.
 - Les comptes repérés sont tous ceux qui ont au moins un signalement `CONTREDIT`, plus les comptes suspendus. La position du livreur n'est pas montrée, seulement la rue.
 - Paramètres : l'API est plus stricte que la base (`seuilValidation` de 2 à 20, car RG3 veut plusieurs livreurs). Un nouveau seuil s'applique au prochain signalement reçu, sans relire les anciens. `ecartMaxMetres` parvient au téléphone avec la tournée en cours.
 - **Comptes administrateurs** (`app/routes/administrateurs.py`) : le premier se crée par la commande, les suivants depuis la page web par un administrateur connecté. La personne invitée reçoit un code valable 24 heures et choisit elle-même son mot de passe ; `motDePasseHache` est vide en attendant. Tous ont les mêmes droits, et nul ne peut se retirer soi-même. `app/codes.py` sert aux codes des livreurs et des administrateurs.
-- Le navigateur n'a accès à l'API que depuis `WEB_URL` (`http://localhost:5173` par défaut).
+- Un navigateur n'a accès à l'API que depuis `WEB_URL` (`http://localhost:5173` par défaut) et `MOBILE_WEB_URL` (`http://localhost:5174`, l'application du livreur essayée dans Chrome).
 - Statistiques (`app/statistiques.py`) : quatre périodes, en jours ou en mois entiers. Un livreur est actif s'il a commencé une tournée ou envoyé un signalement. L'écart entre fin prévue et fin réelle est une médiane, calculée sur le dernier itinéraire ; `medianParArretMin` est ce qu'il faudrait ajouter à `dureeArretMin`.
 
 ### Ce qu'on sait de Valhalla
@@ -249,6 +250,10 @@ Le même pour le web et le mobile, choisi par l'utilisateur. Pas encore de nom n
 - **Web** : `erasableSyntaxOnly` interdit les `enum` TypeScript, utiliser des unions de chaînes ; `verbatimModuleSyntax` impose `import type`.
 - **Web, organisation** : `src/api.ts` est le seul contact avec l'API (types, jeton gardé dans l'onglet), `src/outils.ts` les hooks (`useDonnees`, `useEnvoi`), `src/composants.tsx` les pièces communes, puis un fichier par rubrique. Pas de routeur ni de bibliothèque de graphiques. Les tests remplacent l'API par `src/tests/faux-serveur.ts`.
 - **Mobile** : les widgets Material viennent de `package:material_ui/material_ui.dart`, pas de `package:flutter/material.dart`.
+- **Mobile, organisation** : `lib/api.dart` est le seul contact avec l'API (`Api.de(context)`, erreurs `ErreurApi` en français, jeton dans le stockage sécurisé), `lib/theme.dart` la palette, `lib/composants.dart` les pièces communes, `lib/carte.dart` le fond de carte (`CarteLome`), puis un fichier par écran dans `lib/ecrans/`. Navigation par `Navigator` et état par `ValueNotifier`, sans autre paquet. Préférer les paquets qui marchent aussi sur iOS.
+- **Mobile, adresse de l'API** : trouvée seule pendant les essais ; sinon `--dart-define=API_URL=...`, obligatoire et en `https` pour une version publiée.
+- **Mobile, fond de carte** : `tile.openstreetmap.org`, changeable par `CARTE_URL`. Ses règles interdisent de télécharger la carte à l'avance ou de proposer une carte hors connexion : seules les zones déjà regardées restent en cache, 7 jours et 100 Mo au plus. La mention « © OpenStreetMap » doit rester visible.
+- **Mobile, nom** : « Livraisons » est provisoire (`nomApplication` dans `lib/main.dart`, `AndroidManifest.xml`, `web/`). L'identifiant `com.tcc2320.mobile` est à fixer avant toute publication.
 - Tests obligatoires pour le moteur d'optimisation et la validation des signalements.
 - Secrets dans `api/.env`, jamais commité ; tenir à jour `api/.env.example`.
 
