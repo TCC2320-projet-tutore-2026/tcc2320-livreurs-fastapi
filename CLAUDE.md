@@ -16,6 +16,13 @@ Pour lire le texte, dans Git Bash : `pdftotext -layout -enc UTF-8 docs/<fichier>
 
 En cas de contradiction, la section « Décisions prises » ci-dessous l'emporte, puis le dossier de conception, puis le cahier des charges. Signaler l'écart plutôt que trancher en silence.
 
+## Avancement
+
+Le plan complet, en 22 étapes, est dans `CHECKPOINT.md` à la racine. Ce fichier est local et ne se commite pas (`.git/info/exclude`).
+
+- Le lire avant de commencer un travail, suivre l'ordre des étapes et n'en mener qu'une à la fois.
+- Cocher les cases au fur et à mesure. Une étape passe à `TERMINÉE` quand ses critères ont été testés pour de vrai et que l'utilisateur a donné son accord.
+
 ## Architecture
 
 | Dossier | Rôle | Technologie | Hébergement prévu |
@@ -175,7 +182,7 @@ git merge --no-ff develop
 git switch develop
 ```
 
-Ne commiter, fusionner ou pousser que si c'est demandé.
+Commiter sur `develop` à chaque fonctionnalité finie et testée et à chaque bug corrigé, sans attendre la fin de l'étape. Fusionner dans `main`, pousser et poser un tag seulement si c'est demandé. La V1 terminée portera le tag `v1.0.0`.
 
 Commits en français, un sujet par commit, au format `type(portée): description` :
 
