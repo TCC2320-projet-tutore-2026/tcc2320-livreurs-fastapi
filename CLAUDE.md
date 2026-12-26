@@ -84,7 +84,7 @@ Points que les documents laissent ouverts ou contradictoires.
 - **Zone de Lomé** : `ZONE_LOME` dans `app/geographie.py`, un contour tracé par nous car le Grand Lomé manque dans OpenStreetMap (frontière du Ghana, côte, jusqu'à Adétikopé et Kpogan). Tout point reçu passe par `refuser_hors_de_lome`.
 - **Base : SQLAlchemy + Alembic.** Tout changement de schéma passe par une migration, qui ne perd jamais de signalement ni d'historique.
 - **« Route praticable » dépend de l'engin.** La déclaration lève l'état dégradé pour tous, mais l'interdiction seulement pour l'engin de son auteur. Enregistrer cet engin dans `enginConcerne` au moment du signalement, car le livreur peut en changer.
-- **Embouteillage** : les signalements concordent s'ils portent sur la même route, le même jour de la semaine et la même tranche d'une heure.
+- **Embouteillage** : les signalements concordent s'ils portent sur la même route, le même jour de la semaine et la même tranche d'une heure. « Praticable » le lève ou le contredit, mais seulement déclaré ce même jour de la semaine et à cette même heure (absent du dossier, décidé avec l'utilisateur).
 - **Kilomètres parcourus** : le téléphone additionne la distance au fil de la tournée et n'envoie que le total à la fin (`distanceParcourueKm`), jamais la suite des positions. Sans réseau, ce total attend comme les statuts de livraison. Il s'envoie à part, quand la réponse à un marquage dit que la tournée est `ARCHIVEE`.
 - **Marquage d'une livraison** : renvoyer le même statut ne change rien, même après l'archivage. Le téléphone peut joindre l'heure réelle (`marqueLe`), bornée par le serveur, pour que `dateFin` soit juste après une coupure de réseau. Marquer reste possible sans calcul préalable (carte en panne, pas de consentement).
 - **Points d'une tournée** : 40 colis à livrer au plus. Un colis marqué ne se retire pas. Retirer le dernier colis à livrer archive la tournée si d'autres sont marqués.
@@ -103,6 +103,15 @@ Points que les documents laissent ouverts ou contradictoires.
 - Le calcul se fait hors transaction ; si la tournée a changé entre-temps, l'API répond 409 `tournee_modifiee` et le téléphone redemande.
 - Un calcul reprend l'engin du profil. Les colis déjà marqués gardent leur ordre et passent devant.
 - Temps mesurés pour 30 points : 3 s sans signalement, 4 à 5 s avec une centaine de rues signalées, 8 à 10 s avec 500.
+
+### La validation des signalements (`app/validation.py`)
+
+- Chaque signalement a un ou plusieurs `Sujet` : route dégradée, voie interdite à un engin, embouteillage d'un créneau. « Praticable » répond à tous ceux que son auteur peut constater. On compte par sujet des livreurs différents.
+- Seul le dernier mot d'un livreur compte. S'il déclare praticable une route qu'il avait signalée, son signalement en attente passe à `LEVE`, jamais à `CONTREDIT`.
+- « Praticable » ne compte que s'il est postérieur à la validation (pour réintégrer) ou au signalement (pour contredire). Reconfirmer un problème déjà validé ne remet pas ce décompte à zéro.
+- Un livreur suspendu ne compte plus ; un compte fermé compte toujours.
+- Le même signalement renvoyé dans les 5 minutes n'est pas enregistré deux fois.
+- La ligne de la route est verrouillée pendant le décompte.
 
 ### Ce qu'on sait de Valhalla
 
@@ -129,14 +138,14 @@ Chaque classe donne une table, sauf `MoteurOptimisation`, qui ne conserve rien. 
 - `Itineraire` (tournée, 0 ou 1) : calculeLe, traceGeoJson, distanceKm, dureeMin
 - `Route` : identifiantExterne, nomVoie, traceGeoJson, etat, interditeMoto, interditeVoiture
 - `PlageEmbouteillage` (route) : jour, heureDebut, heureFin
-- `Signalement` (livreur, route) : type, enginConcerne, latitude, longitude, horodatage, statut
+- `Signalement` (livreur, route) : type, enginConcerne, latitude, longitude, horodatage, statut, valideLe
 - `Parametres` : voir le tableau plus bas
 - `CodeOtp` (livreur) : codeHache, creeLe, expireLe, utiliseLe, essais
 - `SessionLivreur` (livreur) : jetonHache, expireLe
 - `EchecConnexion` : emailHache, horodatage
 - `LieuRepere` : identifiantExterne, nom, nomRecherche (minuscules, sans accents), categorie, latitude, longitude
 
-`CodeOtp`, `SessionLivreur`, `EchecConnexion`, `LieuRepere`, `Livreur.dateFermeture`, `PointLivraison.ajouteLe` (ordre de saisie, avant tout calcul) et `PointLivraison.acces` (constaté par le dernier calcul) ne figurent pas dans le dossier de conception. Un compte fermé garde sa ligne, avec nom, email et mot de passe vidés.
+`CodeOtp`, `SessionLivreur`, `EchecConnexion`, `LieuRepere`, `Livreur.dateFermeture`, `PointLivraison.ajouteLe` (ordre de saisie, avant tout calcul), `PointLivraison.acces` (constaté par le dernier calcul) et `Signalement.valideLe` (reste rempli après `LEVE`) ne figurent pas dans le dossier de conception. Un compte fermé garde sa ligne, avec nom, email et mot de passe vidés.
 
 | Type | Valeurs |
 |---|---|
