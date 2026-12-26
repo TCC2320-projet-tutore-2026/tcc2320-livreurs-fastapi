@@ -5,6 +5,9 @@
 .env.*
 !.env.example
 
+# Sauvegardes de la base : données personnelles
+*.dump
+
 # Éditeurs et système
 .idea/
 .vscode/

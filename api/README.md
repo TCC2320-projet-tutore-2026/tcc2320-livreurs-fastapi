@@ -59,6 +59,21 @@ alembic revision --autogenerate -m "ajouter la table livreur"
 alembic upgrade head
 ```
 
+Sauvegarder la base (le mot de passe PostgreSQL est demandé) :
+
+```powershell
+& "C:\Program Files\PostgreSQL\18\bin\pg_dump.exe" -U postgres -Fc -f tcc2320.dump tcc2320
+```
+
+La restaurer dans une base neuve, sans toucher à l'actuelle, puis mettre son nom dans `.env` :
+
+```powershell
+& "C:\Program Files\PostgreSQL\18\bin\createdb.exe" -U postgres tcc2320_restauree
+& "C:\Program Files\PostgreSQL\18\bin\pg_restore.exe" -U postgres --exit-on-error -d tcc2320_restauree tcc2320.dump
+```
+
+Ce fichier contient les emails et les positions des livreurs : ne jamais l'envoyer ni le commiter. Faire une sauvegarde avant chaque `alembic upgrade head` sur une base qui sert.
+
 Lancer les tests (ils n'utilisent que la base `tcc2320_test`) :
 
 ```powershell
