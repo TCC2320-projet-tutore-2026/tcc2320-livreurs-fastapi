@@ -83,6 +83,7 @@ def test_vie_complete(telephone: Telephone) -> None:
 
     en_cours = telephone.appeler("get", "/tournees/en-cours").json()
     assert en_cours.pop("routesEcartees") == []
+    assert en_cours.pop("ecartMaxMetres") == 50
     assert en_cours == telephone.lire(tournee)
     assert en_cours["statut"] == "EN_PREPARATION"
     assert en_cours["engin"] == "MOTO"

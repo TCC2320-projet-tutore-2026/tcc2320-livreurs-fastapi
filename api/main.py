@@ -2,7 +2,16 @@ from fastapi import FastAPI
 from fastapi.middleware.gzip import GZipMiddleware
 
 from app.erreurs import ReponseErreur, installer_gestion_erreurs
-from app.routes import comptes, lieux, mot_de_passe, rues, sante, signalements, tournees
+from app.routes import (
+    administration,
+    comptes,
+    lieux,
+    mot_de_passe,
+    rues,
+    sante,
+    signalements,
+    tournees,
+)
 
 app = FastAPI(
     title="API d'optimisation des livraisons",
@@ -19,3 +28,4 @@ app.include_router(tournees.routeur)
 app.include_router(lieux.routeur)
 app.include_router(rues.routeur)
 app.include_router(signalements.routeur)
+app.include_router(administration.routeur)

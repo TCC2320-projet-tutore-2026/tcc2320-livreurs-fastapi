@@ -21,7 +21,7 @@ from app.enumerations import (
 )
 from app.erreurs import ErreurApi, reponses_erreur
 from app.geographie import Position, refuser_hors_de_lome
-from app.modeles import Itineraire, Livreur, PointLivraison, Route, Tournee
+from app.modeles import Itineraire, Livreur, Parametres, PointLivraison, Route, Tournee
 from app.moteur import Arret, Resultat, calculer, lire_terrain
 from app.routes.rues import Rue
 from app.schemas import Latitude, Longitude, Schema, Texte
@@ -106,6 +106,9 @@ class TourneeEnCours(TourneeDetaillee):
     routes_ecartees: Annotated[
         list[Rue], Field(description="Autour de la tournée, pour l'engin du livreur")
     ]
+    ecart_max_metres: Annotated[
+        int, Field(description="Écart au chemin à partir duquel demander un recalcul")
+    ]
 
 
 class TourneePassee(EtatTournee):
@@ -164,6 +167,7 @@ def _en_cours(session: Session, tournee: Tournee) -> TourneeEnCours:
     return TourneeEnCours(
         **TourneeDetaillee.model_validate(tournee).model_dump(),
         routes_ecartees=_routes_ecartees(session, tournee),
+        ecart_max_metres=session.get_one(Parametres, 1).ecart_max_metres,
     )
 
 

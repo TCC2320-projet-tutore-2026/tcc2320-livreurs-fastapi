@@ -75,7 +75,7 @@ def _repondre(
     return JSONResponse(contenu.model_dump(), status_code=statut, headers=entetes)
 
 
-def _message_validation(erreur: dict[str, Any]) -> str:
+def message_validation(erreur: dict[str, Any]) -> str:
     contexte = erreur.get("ctx", {})
     # Message écrit par nos propres validateurs (raise ValueError("...")).
     if isinstance(contexte.get("error"), ValueError):
@@ -106,7 +106,7 @@ def installer_gestion_erreurs(app: FastAPI) -> None:
             est_json_invalide = detail["type"] == "json_invalid"
             chemin = [] if est_json_invalide else detail["loc"][1:]
             nom = ".".join(str(partie) for partie in chemin) or "corps"
-            champs.setdefault(nom, _message_validation(detail))
+            champs.setdefault(nom, message_validation(detail))
         return _repondre(
             422, "donnees_invalides", "Certaines informations sont invalides.", champs
         )

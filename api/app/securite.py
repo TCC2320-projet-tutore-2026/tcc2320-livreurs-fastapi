@@ -1,4 +1,4 @@
-"""Mots de passe, jetons de connexion et contrôle d'accès des livreurs."""
+"""Mots de passe, jetons de connexion et contrôle d'accès."""
 
 import secrets
 from datetime import UTC, datetime, timedelta
@@ -16,14 +16,29 @@ from sqlalchemy.orm import Session
 from app.base import SessionBase
 from app.enumerations import StatutCompte
 from app.erreurs import ErreurApi
-from app.modeles import EchecConnexion, Livreur, SessionLivreur
+from app.modeles import (
+    Administrateur,
+    EchecConnexion,
+    Livreur,
+    SessionAdministrateur,
+    SessionLivreur,
+)
 
 DUREE_SESSION = timedelta(days=30)
+# Jamais prolongée : l'administration se fait sur un ordinateur, parfois partagé.
+DUREE_SESSION_ADMINISTRATEUR = timedelta(hours=12)
 ESSAIS_MAX = 5
 FENETRE_ESSAIS = timedelta(minutes=15)
 
 _hacheur = PasswordHasher()
-_porteur = HTTPBearer(auto_error=False, description="Jeton reçu à la connexion")
+_porteur = HTTPBearer(
+    auto_error=False, scheme_name="Livreur", description="Jeton reçu à la connexion"
+)
+_porteur_administrateur = HTTPBearer(
+    auto_error=False,
+    scheme_name="Administrateur",
+    description="Jeton reçu par /administration/connexion",
+)
 
 
 def empreinte(valeur: str) -> str:
@@ -74,6 +89,36 @@ def fermer_sessions(session: Session, livreur: Livreur) -> None:
     )
 
 
+def ouvrir_session_administrateur(
+    session: Session, administrateur: Administrateur
+) -> str:
+    maintenant = datetime.now(UTC)
+    session.execute(
+        delete(SessionAdministrateur).where(
+            SessionAdministrateur.expire_le <= maintenant
+        )
+    )
+    jeton = secrets.token_urlsafe(32)
+    session.add(
+        SessionAdministrateur(
+            jeton_hache=empreinte(jeton),
+            administrateur_id=administrateur.id,
+            expire_le=maintenant + DUREE_SESSION_ADMINISTRATEUR,
+        )
+    )
+    return jeton
+
+
+def fermer_sessions_administrateur(
+    session: Session, administrateur: Administrateur
+) -> None:
+    session.execute(
+        delete(SessionAdministrateur).where(
+            SessionAdministrateur.administrateur_id == administrateur.id
+        )
+    )
+
+
 def verrouiller_email(session: Session, email: str) -> None:
     """Traite une demande à la fois par email, jusqu'à la fin de la transaction.
 
@@ -120,6 +165,15 @@ def refuser_si_suspendu(livreur: Livreur) -> None:
         )
 
 
+def _non_connecte() -> ErreurApi:
+    return ErreurApi(
+        401,
+        "non_connecte",
+        "Vous devez être connecté.",
+        {"WWW-Authenticate": "Bearer"},
+    )
+
+
 def _session_ouverte(
     session: SessionBase,
     acces: Annotated[HTTPAuthorizationCredentials | None, Depends(_porteur)],
@@ -127,12 +181,7 @@ def _session_ouverte(
     maintenant = datetime.now(UTC)
     ouverte = acces and session.get(SessionLivreur, empreinte(acces.credentials))
     if not ouverte or ouverte.expire_le <= maintenant:
-        raise ErreurApi(
-            401,
-            "non_connecte",
-            "Vous devez être connecté.",
-            {"WWW-Authenticate": "Bearer"},
-        )
+        raise _non_connecte()
     # Un livreur qui utilise l'application n'a jamais à se reconnecter.
     if ouverte.expire_le - maintenant < DUREE_SESSION / 2:
         ouverte.expire_le = maintenant + DUREE_SESSION
@@ -165,3 +214,30 @@ def _livreur_localise(livreur: LivreurConnecte) -> Livreur:
 
 # Pour ce qui reçoit la position du livreur : calcul et signalement (EF1.4).
 LivreurLocalise = Annotated[Livreur, Depends(_livreur_localise)]
+
+
+def _session_administrateur(
+    session: SessionBase,
+    acces: Annotated[
+        HTTPAuthorizationCredentials | None, Depends(_porteur_administrateur)
+    ],
+) -> SessionAdministrateur:
+    ouverte = acces and session.get(SessionAdministrateur, empreinte(acces.credentials))
+    if not ouverte or ouverte.expire_le <= datetime.now(UTC):
+        raise _non_connecte()
+    return ouverte
+
+
+SessionAdministrateurOuverte = Annotated[
+    SessionAdministrateur, Depends(_session_administrateur)
+]
+
+
+def _administrateur_connecte(
+    session: SessionBase, ouverte: SessionAdministrateurOuverte
+) -> Administrateur:
+    return session.get_one(Administrateur, ouverte.administrateur_id)
+
+
+# Le jeton d'un livreur n'ouvre rien ici : les deux sortes de sessions ont chacune leur table.
+AdministrateurConnecte = Annotated[Administrateur, Depends(_administrateur_connecte)]

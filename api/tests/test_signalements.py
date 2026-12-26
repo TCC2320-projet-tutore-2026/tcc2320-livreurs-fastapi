@@ -439,12 +439,12 @@ def test_comptes_contredits(rue: Rue) -> None:
     rue.signaler("cde", PRATICABLE)
     rue.signaler("f", EMBOUTEILLAGE)
     contredits = compter_les_contredits(rue.session)
-    assert [(str(livreur.id), n) for livreur, n in contredits] == [
-        (rue.ids["a"], 2),
-        (rue.ids["b"], 1),
+    assert [(str(livreur.id), n, total) for livreur, n, total in contredits] == [
+        (rue.ids["a"], 2, 2),
+        (rue.ids["b"], 1, 1),
     ]
     # Repérer n'est pas suspendre (RG11).
-    assert {livreur.statut_compte for livreur, _ in contredits} == {StatutCompte.ACTIF}
+    assert {livreur.statut_compte for livreur, _, _ in contredits} == {StatutCompte.ACTIF}
 
     corps = {"motDePasse": "mot-de-passe"}
     rue.client.post("/moi/fermeture", json=corps, headers=rue.acces["a"])

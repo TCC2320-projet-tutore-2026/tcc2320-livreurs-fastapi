@@ -108,6 +108,18 @@ class SessionLivreur(Base):
     expire_le: Mapped[Instant]
 
 
+class SessionAdministrateur(Base):
+    """Connexion ouverte sur la page d'administration, à part de celles des livreurs."""
+
+    __tablename__ = "session_administrateur"
+
+    jeton_hache: Mapped[str] = mapped_column(String(64), primary_key=True)
+    administrateur_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("administrateur.id", ondelete="CASCADE"), index=True
+    )
+    expire_le: Mapped[Instant]
+
+
 class EchecConnexion(Base):
     """Mot de passe refusé, gardé quelques minutes pour limiter les essais."""
 

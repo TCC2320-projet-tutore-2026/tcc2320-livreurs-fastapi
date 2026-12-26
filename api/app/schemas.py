@@ -35,6 +35,7 @@ Texte = Annotated[
     AfterValidator(_sans_caractere_de_controle),
 ]
 
+Nom = Annotated[Texte, Field(max_length=100)]
 Email = Annotated[EmailStr, AfterValidator(str.lower)]
 NouveauMotDePasse = Annotated[str, Field(min_length=8, max_length=128)]
 

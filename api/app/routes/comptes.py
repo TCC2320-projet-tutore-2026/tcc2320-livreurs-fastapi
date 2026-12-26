@@ -13,7 +13,7 @@ from app.base import SessionBase
 from app.enumerations import StatutTournee, TypeEngin
 from app.erreurs import ErreurApi, reponses_erreur
 from app.modeles import CodeOtp, Livreur, Tournee
-from app.schemas import Email, NouveauMotDePasse, Schema, Texte
+from app.schemas import Email, Nom, NouveauMotDePasse, Schema
 from app.securite import (
     LivreurConnecte,
     SessionOuverte,
@@ -29,7 +29,6 @@ from app.securite import (
 
 routeur = APIRouter(tags=["Comptes"])
 
-Nom = Annotated[Texte, Field(max_length=100)]
 MotDePasse = Annotated[str, Field(max_length=128)]
 
 

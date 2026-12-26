@@ -8,7 +8,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.enumerations import (
@@ -288,20 +288,19 @@ def _changer_l_etat(route: Route, sujet: Sujet, probleme: bool) -> None:
         route.interdite_voiture = probleme
 
 
-def compter_les_contredits(session: Session) -> list[tuple[Livreur, int]]:
+def compter_les_contredits(session: Session) -> list[tuple[Livreur, int, int]]:
     """EF6.4 : les comptes à surveiller, du plus au moins contredit.
 
-    La suspension reste une décision du groupe (RG11).
+    Avec le nombre de signalements contredits, puis le total. Les comptes suspendus y
+    restent, pour pouvoir être réactivés. La suspension est décidée par le groupe (RG11).
     """
-    nombre = func.count(Signalement.id)
+    contredits = func.count().filter(Signalement.statut == StatutSignalement.CONTREDIT)
     lignes = session.execute(
-        select(Livreur, nombre)
-        .join(Signalement, Signalement.livreur_id == Livreur.id)
-        .where(
-            Signalement.statut == StatutSignalement.CONTREDIT,
-            Livreur.date_fermeture.is_(None),
-        )
+        select(Livreur, contredits, func.count(Signalement.id))
+        .outerjoin(Signalement, Signalement.livreur_id == Livreur.id)
+        .where(Livreur.date_fermeture.is_(None))
         .group_by(Livreur.id)
-        .order_by(nombre.desc(), Livreur.nom, Livreur.id)
+        .having(or_(contredits > 0, Livreur.statut_compte == StatutCompte.SUSPENDU))
+        .order_by(contredits.desc(), Livreur.nom, Livreur.id)
     )
-    return [(livreur, total) for livreur, total in lignes]
+    return [(livreur, nombre, total) for livreur, nombre, total in lignes]
