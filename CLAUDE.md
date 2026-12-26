@@ -12,7 +12,7 @@ Dans `docs/`. Le code cite leurs références (EF7.2, RG4...) quand une règle n
 - `cahier_des_charges.pdf` : périmètre V1, exigences EF1.1-EF9.4, règles de gestion RG1-RG11.
 - `verification.md` : rapport de tests, avec la preuve de chaque exigence et de chaque règle. À compléter quand on en ajoute.
 - `documentation_technique.md` (installation, API, base), `guide_livreur.md` (captures dans `docs/captures/`) et `donnees_personnelles.md` : à tenir à jour quand ce qu'ils décrivent change.
-- `dossier_de_conception.pdf` : diagramme de classes (p. 6), statuts et paramètres (p. 10), base (p. 11), scénarios (p. 12-13). C'est la référence pour coder.
+- `dossier_de_conception.pdf` : diagramme de classes (p. 6), statuts et paramètres (p. 11), base (p. 12-13), scénarios (p. 14-15). C'est la référence pour coder.
 
 Pour lire le texte, dans Git Bash : `pdftotext -layout -enc UTF-8 docs/<fichier>.pdf -`. Les diagrammes sont des images, absentes du texte extrait ; le modèle est recopié plus bas.
 
@@ -90,13 +90,13 @@ Points que les documents laissent ouverts ou contradictoires.
 - **Zone de Lomé** : `ZONE_LOME` dans `app/geographie.py`, un contour tracé par nous car le Grand Lomé manque dans OpenStreetMap (frontière du Ghana, côte, jusqu'à Adétikopé et Kpogan). Tout point reçu passe par `refuser_hors_de_lome`.
 - **Base : SQLAlchemy + Alembic.** Tout changement de schéma passe par une migration, qui ne perd jamais de signalement ni d'historique.
 - **« Route praticable » dépend de l'engin.** La déclaration lève l'état dégradé pour tous, mais l'interdiction seulement pour l'engin de son auteur. Enregistrer cet engin dans `enginConcerne` au moment du signalement, car le livreur peut en changer.
-- **Embouteillage** : les signalements concordent s'ils portent sur la même route, le même jour de la semaine et la même tranche d'une heure. « Praticable » le lève ou le contredit, mais seulement déclaré ce même jour de la semaine et à cette même heure (absent du dossier, décidé avec l'utilisateur).
+- **Embouteillage** : les signalements concordent s'ils portent sur la même route, le même jour de la semaine et la même tranche d'une heure. « Praticable » le lève ou le contredit, mais seulement déclaré ce même jour de la semaine et à cette même heure.
 - **Kilomètres parcourus** : le téléphone additionne la distance au fil de la tournée et n'envoie que le total à la fin (`distanceParcourueKm`), jamais la suite des positions. Application fermée ou écran éteint, le trajet manquant est estimé : le long du chemin si le livreur est encore dessus, sinon à vol d'oiseau. Sans réseau, ce total attend comme les statuts de livraison. Il s'envoie à part, quand la réponse à un marquage dit que la tournée est `ARCHIVEE`.
 - **Marquage d'une livraison** : renvoyer le même statut ne change rien, même après l'archivage. Le téléphone peut joindre l'heure réelle (`marqueLe`), bornée par le serveur, pour que `dateFin` soit juste après une coupure de réseau. Marquer reste possible sans calcul préalable (carte en panne, pas de consentement).
 - **Points d'une tournée** : 40 colis à livrer au plus. Le nom et la priorité se modifient (`PUT /tournees/{id}/points/{id}`) ; changer la priorité efface le rang jusqu'au prochain calcul. Un colis marqué ne se retire pas. Retirer le dernier colis à livrer archive la tournée si d'autres sont marqués.
 - **Mot de passe oublié** : réinitialisation par un code OTP envoyé par email. Le code (6 chiffres) est haché en base, à usage unique, valable 15 minutes et 5 essais ; seul le dernier envoyé compte. Un code par minute et cinq par heure au plus : au-delà, la demande est ignorée sans le dire. La réponse de l'API est la même que l'email existe ou non. Changer le mot de passe déconnecte tous les téléphones.
 - **Envoi des emails : Gmail**, avec un compte dédié au projet, par `smtp.gmail.com` et un mot de passe d'application rangé dans `api/.env`. Tous les envois passent par `app/courriels.py`, en tâche de fond (`BackgroundTasks`) ; les tests remplacent Gmail et lisent les emails dans la fixture `boite_mail` (l'offre gratuite de Render bloque le SMTP, à revoir au déploiement).
-- **Dossier de conception** : l'OTP et sa table n'y figurent pas encore. La correction du document viendra plus tard ; la priorité est de finir l'application.
+- **Rapports du groupe** : seuls les PDF sont dans `docs/`. Les fichiers Word, pour les modifier, sont gardés hors du dépôt par l'utilisateur.
 
 **Pas de déploiement pour l'instant** : tout tourne en local. Ne pas proposer ni préparer d'hébergement tant que ce n'est pas demandé ; les questions de production (Valhalla, emails) se régleront à ce moment-là.
 
@@ -161,7 +161,7 @@ Chaque classe donne une table, sauf `MoteurOptimisation`, qui ne conserve rien. 
 - `EchecConnexion` : emailHache, horodatage
 - `LieuRepere` : identifiantExterne, nom, nomRecherche (minuscules, sans accents), categorie, latitude, longitude
 
-`CodeOtp`, `SessionLivreur`, `SessionAdministrateur`, `EchecConnexion`, `LieuRepere`, `Livreur.dateFermeture`, `PointLivraison.ajouteLe` (ordre de saisie, avant tout calcul), `PointLivraison.acces` (constaté par le dernier calcul) et `Signalement.valideLe` (reste rempli après `LEVE`) ne figurent pas dans le dossier de conception. Un compte fermé garde sa ligne, avec nom, email et mot de passe vidés.
+`CodeOtp`, `SessionLivreur`, `SessionAdministrateur`, `EchecConnexion`, `LieuRepere`, `Livreur.dateFermeture`, `PointLivraison.ajouteLe` (ordre de saisie, avant tout calcul), `PointLivraison.acces` (constaté par le dernier calcul) et `Signalement.valideLe` (reste rempli après `LEVE`) ont été ajoutés pendant la réalisation ; le cahier des charges n'en parle pas. Un compte fermé garde sa ligne, avec nom, email et mot de passe vidés.
 
 | Type | Valeurs |
 |---|---|
@@ -227,7 +227,7 @@ Ne pas ajouter : accès pour clients, commerçants ou entreprises ; autre ville 
 ## Écrans
 
 - **Mobile** : connexion et inscription, accueil, ma tournée, navigation, signalement (par-dessus la carte, quatre choix), historique. Viser des téléphones d'entrée de gamme, peu de saisie et peu de données mobiles.
-- **Web** : une seule page après connexion, quatre rubriques : statistiques, comptes repérés, paramètres, administrateurs (la quatrième manque au dossier, décidé avec l'utilisateur).
+- **Web** : une seule page après connexion, quatre rubriques : statistiques, comptes repérés, paramètres, administrateurs (la quatrième manque au cahier des charges, décidé avec l'utilisateur).
 
 ## Style
 
