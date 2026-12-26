@@ -1,12 +1,16 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart' show AndroidSettings;
 import 'package:geolocator_platform_interface/geolocator_platform_interface.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile/api.dart';
+import 'package:mobile/carte.dart';
 import 'package:mobile/compte.dart';
 import 'package:mobile/main.dart';
 
@@ -21,6 +25,48 @@ class FauxServeur {
   Map<String, Object?>? dernierCorps;
   String? motif;
   bool enPanne = false;
+
+  /// La tournée du livreur, telle que le serveur la garde.
+  Map<String, Object?>? tournee;
+  int _numero = 0;
+
+  /// Erreur rendue par le prochain calcul, comme (503, 'carte_indisponible', …).
+  (int, String, String)? refusCalcul;
+
+  /// Accès constaté par le calcul, selon le nom du colis.
+  final acces = <String, String>{};
+
+  /// Retarde la réponse à cette recherche.
+  final retards = <String, Duration>{};
+
+  List<Map<String, Object?>> get points =>
+      (tournee?['points'] as List?)?.cast() ?? [];
+
+  void preparerTournee(List<String> noms) {
+    tournee = _nouvelleTournee();
+    for (final nom in noms) {
+      points.add(_nouveauPoint(nom));
+    }
+  }
+
+  Map<String, Object?> _nouvelleTournee() => {
+    'id': 't${++_numero}',
+    'statut': 'EN_PREPARATION',
+    'engin': livreur!['engin'],
+    'points': <Map<String, Object?>>[],
+    'itineraire': null,
+  };
+
+  Map<String, Object?> _nouveauPoint(String nom, [bool urgent = false]) => {
+    'id': 'p${++_numero}',
+    'libelleRepere': nom,
+    'latitude': 6.13,
+    'longitude': 1.22,
+    'priorite': urgent ? 'URGENT' : 'NON_URGENT',
+    'rangPassage': null,
+    'acces': null,
+    'statut': 'A_LIVRER',
+  };
 
   /// Un livreur déjà inscrit, avec un téléphone connecté.
   void inscrire({bool consentement = true}) => livreur = {
@@ -126,7 +172,110 @@ class FauxServeur {
         jetons.clear();
         return http.Response('', 204);
     }
-    return _json(200, livreur!);
+    if (demande.url.path.startsWith('/moi')) return _json(200, livreur!);
+    return _repondreTournee(demande, chemin, corps);
+  }
+
+  Future<http.Response> _repondreTournee(
+    http.Request demande,
+    String chemin,
+    Map<String, Object?> corps,
+  ) async {
+    switch (chemin) {
+      case 'GET /lieux':
+        final cherche = demande.url.queryParameters['recherche']!;
+        if (retards[cherche] case final retard?) await Future.delayed(retard);
+        return _json(200, [
+          for (final nom in const ['Assigamé', 'Pharmacie Dékon', 'Dékon'])
+            if (nom.toLowerCase().contains(cherche.toLowerCase()))
+              {
+                'nom': nom,
+                'categorie': 'Marché',
+                'latitude': 6.13,
+                'longitude': 1.22,
+              },
+          if (cherche.startsWith('Lieu'))
+            {
+              'nom': cherche,
+              'categorie': 'Commerce',
+              'latitude': 6.13,
+              'longitude': 1.22,
+            },
+        ]);
+      case 'POST /routes/proche':
+        return _json(200, {'nomVoie': 'Rue Kokéti'});
+      case 'GET /tournees':
+        return _json(200, {'totalLivres': 1204, 'distanceTotaleKm': 2318.4});
+      case 'POST /tournees':
+        return _json(201, tournee = _nouvelleTournee());
+    }
+    if (tournee == null) {
+      return _erreur(
+        404,
+        'aucune_tournee_en_cours',
+        'Vous n’avez pas de tournée en cours.',
+      );
+    }
+    if (chemin == 'GET /tournees/en-cours') return _json(200, tournee!);
+    if (chemin.endsWith('/calcul')) return _calculer();
+    if (chemin.endsWith('/points')) {
+      points.add(
+        _nouveauPoint(
+          corps['libelleRepere']! as String,
+          corps['priorite'] == 'URGENT',
+        ),
+      );
+      return _json(201, points.last);
+    }
+    final id = demande.url.pathSegments.last;
+    final point = points.firstWhere((p) => p['id'] == id);
+    if (demande.method == 'DELETE') {
+      points.remove(point);
+      if (points.isNotEmpty && points.every((p) => p['statut'] != 'A_LIVRER')) {
+        tournee!['statut'] = 'ARCHIVEE';
+      }
+      return _json(200, tournee!);
+    }
+    if (point['priorite'] != corps['priorite']) {
+      point.addAll({'rangPassage': null, 'acces': null});
+    }
+    point.addAll(corps);
+    return _json(200, point);
+  }
+
+  http.Response _calculer() {
+    if (refusCalcul case (final statut, final code, final message)) {
+      return _erreur(statut, code, message);
+    }
+    final ordre =
+        [
+          ...points.where((p) => p['priorite'] == 'URGENT'),
+          ...points.where((p) => p['priorite'] != 'URGENT'),
+        ].where((p) {
+          p['acces'] = acces[p['libelleRepere']] ?? 'NORMAL';
+          p['rangPassage'] = null;
+          return p['acces'] != 'INACCESSIBLE';
+        }).toList();
+    for (final (i, point) in ordre.indexed) {
+      point['rangPassage'] = i + 1;
+    }
+    tournee!
+      ..['engin'] = livreur!['engin']
+      ..['statut'] = 'EN_COURS'
+      ..['itineraire'] = {
+        'distanceKm': 12.37,
+        'dureeMin': 95,
+        'traceGeoJson': {
+          'type': 'FeatureCollection',
+          'features': [
+            for (final point in ordre)
+              {
+                'properties': {'pointId': point['id']},
+              },
+          ],
+        },
+      };
+    return _json(200, tournee!);
   }
 
   http.Response _suspendu() => _erreur(
@@ -142,6 +291,13 @@ class FauxGps extends GeolocatorPlatform {
 
   LocationPermission reponse;
   int demandes = 0;
+  bool allume = true;
+  bool exact = true;
+  bool trouve = true;
+
+  /// Refuse la fenêtre « précision de la position » de Google.
+  bool sansGoogle = false;
+  int reglagesOuverts = 0;
 
   @override
   Future<LocationPermission> checkPermission() async =>
@@ -150,10 +306,58 @@ class FauxGps extends GeolocatorPlatform {
       : reponse;
 
   @override
+  Future<bool> isLocationServiceEnabled() async => allume;
+
+  @override
+  Future<LocationAccuracyStatus> getLocationAccuracy() async =>
+      exact ? LocationAccuracyStatus.precise : LocationAccuracyStatus.reduced;
+
+  @override
+  Future<Position> getCurrentPosition({
+    LocationSettings? locationSettings,
+  }) async {
+    if (!trouve) throw TimeoutException('pas de signal');
+    if (sansGoogle &&
+        !(locationSettings is AndroidSettings &&
+            locationSettings.forceLocationManager)) {
+      throw const LocationServiceDisabledException();
+    }
+    return Position(
+      latitude: 6.137,
+      longitude: 1.212,
+      timestamp: DateTime(2026),
+      accuracy: 8,
+      altitude: 0,
+      altitudeAccuracy: 0,
+      heading: 0,
+      headingAccuracy: 0,
+      speed: 0,
+      speedAccuracy: 0,
+    );
+  }
+
+  @override
+  Future<bool> openLocationSettings() async => ++reglagesOuverts > 0;
+
+  @override
+  Future<bool> openAppSettings() async => ++reglagesOuverts > 0;
+
+  @override
   Future<LocationPermission> requestPermission() async {
     demandes++;
     return reponse;
   }
+}
+
+/// Une tuile vide, sans Internet.
+class SansTuiles extends TileProvider {
+  @override
+  ImageProvider getImage(TileCoordinates coordinates, TileLayer options) =>
+      MemoryImage(
+        base64Decode(
+          'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
+        ),
+      );
 }
 
 /// Démarre l'application comme `main()`.
@@ -181,6 +385,7 @@ Future<void> chargerPolices() async {
   final police = FontLoader('Urbanist')
     ..addFont(rootBundle.load('fonts/Urbanist.ttf'));
   await police.load();
+  CarteLome.fabriquerTuiles = SansTuiles.new;
 }
 
 /// Un téléphone étroit, avec la taille de texte choisie par le livreur.

@@ -41,9 +41,6 @@ class _EcranConnexionState extends State<EcranConnexion> with Envoi {
     });
   }
 
-  void _ouvrir(Widget ecran) =>
-      Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ecran));
-
   @override
   Widget build(BuildContext context) => PageFormulaire(
     haut: const _Bandeau(),
@@ -69,7 +66,8 @@ class _EcranConnexionState extends State<EcranConnexion> with Envoi {
         alignment: Alignment.centerLeft,
         child: TextButton(
           style: TextButton.styleFrom(padding: EdgeInsets.zero),
-          onPressed: () => _ouvrir(EcranMotDePasse(email: _email.text.trim())),
+          onPressed: () =>
+              ouvrir(context, EcranMotDePasse(email: _email.text.trim())),
           child: const Text('Mot de passe oublié'),
         ),
       ),
@@ -83,7 +81,9 @@ class _EcranConnexionState extends State<EcranConnexion> with Envoi {
           backgroundColor: Colors.white,
           foregroundColor: Couleurs.encre,
         ),
-        onPressed: enCours ? null : () => _ouvrir(const EcranInscription()),
+        onPressed: enCours
+            ? null
+            : () => ouvrir(context, const EcranInscription()),
         child: const Text('Créer un compte'),
       ),
     ],

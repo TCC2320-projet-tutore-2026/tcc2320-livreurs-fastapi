@@ -76,6 +76,24 @@ class EnTete extends StatelessWidget {
   );
 }
 
+Future<void> ouvrir(BuildContext context, Widget ecran) =>
+    Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ecran));
+
+/// « 1 204 » : les milliers se lisent mieux séparés.
+String nombre(num valeur) => valeur.round().toString().replaceAllMapped(
+  RegExp(r'\B(?=(\d{3})+$)'),
+  (_) => '\u202f',
+);
+
+/// « 45 min », « 1 h 05 ».
+String duree(int minutes) => minutes < 60
+    ? '$minutes min'
+    : '${minutes ~/ 60} h ${'${minutes % 60}'.padLeft(2, '0')}';
+
+/// « 6,8 km ».
+String distance(double km) =>
+    '${km.toStringAsFixed(1).replaceFirst('.', ',')} km';
+
 /// Message court en bas de l'écran.
 void annoncer(BuildContext context, String message) =>
     ScaffoldMessenger.of(context)

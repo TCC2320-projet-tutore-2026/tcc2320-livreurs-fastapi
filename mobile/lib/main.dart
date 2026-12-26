@@ -8,6 +8,7 @@ import 'ecrans/accueil.dart';
 import 'ecrans/connexion.dart';
 import 'ecrans/suspendu.dart';
 import 'theme.dart';
+import 'tournee.dart';
 
 /// Nom provisoire. À changer aussi dans `AndroidManifest.xml` et `web/`.
 const nomApplication = 'Livraisons';
@@ -36,6 +37,7 @@ enum _Etat { deconnecte, suspendu, connecte }
 
 class _ApplicationState extends State<Application> {
   final _navigateur = GlobalKey<NavigatorState>();
+  late final _tournees = Tournees(widget.compte.api);
   late _Etat _etat = _lireEtat();
 
   @override
@@ -52,6 +54,7 @@ class _ApplicationState extends State<Application> {
   @override
   void dispose() {
     widget.compte.removeListener(_suivre);
+    _tournees.dispose();
     super.dispose();
   }
 
@@ -65,6 +68,7 @@ class _ApplicationState extends State<Application> {
   void _suivre() {
     final etat = _lireEtat();
     if (etat == _etat) return;
+    if (etat == _Etat.deconnecte) _tournees.oublier();
     setState(() => _etat = etat);
     _navigateur.currentState?.popUntil((route) => route.isFirst);
   }
@@ -72,20 +76,24 @@ class _ApplicationState extends State<Application> {
   @override
   Widget build(BuildContext context) => FournisseurCompte(
     compte: widget.compte,
-    child: MaterialApp(
-      title: nomApplication,
-      navigatorKey: _navigateur,
-      debugShowCheckedModeBanner: false,
-      theme: construireTheme(),
-      locale: const Locale('fr'),
-      supportedLocales: const [Locale('fr')],
-      localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      builder: (_, enfant) => AnnotatedRegion(value: barreEtat, child: enfant!),
-      home: switch (_etat) {
-        _Etat.deconnecte => const EcranConnexion(),
-        _Etat.suspendu => const EcranSuspendu(),
-        _Etat.connecte => const EcranAccueil(),
-      },
+    child: FournisseurTournees(
+      tournees: _tournees,
+      child: MaterialApp(
+        title: nomApplication,
+        navigatorKey: _navigateur,
+        debugShowCheckedModeBanner: false,
+        theme: construireTheme(),
+        locale: const Locale('fr'),
+        supportedLocales: const [Locale('fr')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        builder: (_, enfant) =>
+            AnnotatedRegion(value: barreEtat, child: enfant!),
+        home: switch (_etat) {
+          _Etat.deconnecte => const EcranConnexion(),
+          _Etat.suspendu => const EcranSuspendu(),
+          _Etat.connecte => const EcranAccueil(),
+        },
+      ),
     ),
   );
 }

@@ -73,7 +73,8 @@ class Champ extends StatefulWidget {
     this.secret = false,
     this.clavier,
     this.remplissage,
-    this.formats,
+    this.formats = const [],
+    this.longueurMax,
     this.valider,
     this.fond = Colors.white,
   });
@@ -88,7 +89,8 @@ class Champ extends StatefulWidget {
 
   /// Ce que le téléphone peut proposer de remplir (AutofillHints).
   final String? remplissage;
-  final List<TextInputFormatter>? formats;
+  final List<TextInputFormatter> formats;
+  final int? longueurMax;
 
   /// Appelé par la touche du clavier. Absent, elle passe au champ suivant.
   final VoidCallback? valider;
@@ -125,7 +127,11 @@ class _ChampState extends State<Champ> {
             autofillHints: widget.remplissage == null
                 ? null
                 : [widget.remplissage!],
-            inputFormatters: widget.formats,
+            inputFormatters: [
+              ...widget.formats,
+              if (widget.longueurMax case final max?)
+                LengthLimitingTextInputFormatter(max),
+            ],
             textInputAction: widget.valider == null
                 ? TextInputAction.next
                 : TextInputAction.done,

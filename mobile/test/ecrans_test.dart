@@ -1,8 +1,7 @@
-import 'dart:convert';
-
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator_platform_interface/geolocator_platform_interface.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile/carte.dart';
@@ -10,17 +9,6 @@ import 'package:mobile/ecrans/connexion.dart';
 import 'package:mobile/theme.dart';
 
 import 'outils.dart';
-
-/// Une tuile vide : les tests ne vont jamais sur Internet.
-class _SansTuiles extends TileProvider {
-  @override
-  ImageProvider getImage(TileCoordinates coordinates, TileLayer options) =>
-      MemoryImage(
-        base64Decode(
-          'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
-        ),
-      );
-}
 
 void main() {
   setUpAll(chargerPolices);
@@ -101,6 +89,50 @@ void main() {
         expect(find.text('Compte suspendu'), findsOneWidget);
         await controler(tester);
       });
+
+      testWidgets('les écrans de la tournée tiennent', (tester) async {
+        regler(tester, taille: const Size(320, 568), textes: textes);
+        GeolocatorPlatform.instance = FauxGps(LocationPermission.whileInUse)
+          ..allume = false;
+        final serveur = FauxServeur()
+          ..acces['Dékon'] = 'INACCESSIBLE'
+          ..acces['Pharmacie du Grand Marché, entrée nord'] = 'ROUTE_DEGRADEE';
+        await demarrerConnecte(tester, serveur);
+        serveur.preparerTournee([
+          'Pharmacie du Grand Marché, entrée nord',
+          'Dékon',
+          'Assigamé',
+        ]);
+        await demarrer(tester, serveur);
+        await controler(tester);
+        await toucher(tester, 'Continuer');
+        await controler(tester);
+        await toucher(tester, 'Calculer ma tournée');
+        await controler(tester);
+        (GeolocatorPlatform.instance as FauxGps).allume = true;
+        await toucher(tester, 'Calculer ma tournée');
+        await controler(tester);
+        await toucher(tester, 'Assigamé');
+        await controler(tester);
+        await tester.tapAt(const Offset(160, 5));
+        await tester.pumpAndSettle();
+        await tester.drag(find.byType(ListView), const Offset(0, 2000));
+        await tester.pumpAndSettle();
+        await toucher(tester, 'Ajouter un lieu');
+        await controler(tester);
+        // Le clavier prend la moitié de l'écran.
+        tester.view.viewInsets = const FakeViewPadding(bottom: 250);
+        await tester.enterText(find.byType(TextField), 'Dékon');
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pumpAndSettle();
+        await controler(tester);
+        await tester.tap(find.text('Pharmacie Dékon'));
+        await tester.pumpAndSettle();
+        await controler(tester);
+        tester.view.viewInsets = FakeViewPadding.zero;
+        await tester.pumpAndSettle();
+        await controler(tester);
+      });
     });
   }
 
@@ -109,12 +141,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: construireTheme(),
-        home: Scaffold(
-          body: CarteLome(
-            controleur: controleur,
-            fournisseurTuiles: _SansTuiles(),
-          ),
-        ),
+        home: Scaffold(body: CarteLome(controleur: controleur)),
       ),
     );
     await tester.pump(const Duration(seconds: 1));

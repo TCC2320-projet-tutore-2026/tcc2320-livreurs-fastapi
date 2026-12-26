@@ -67,7 +67,7 @@ class _EcranInscriptionState extends State<EcranInscription> with Envoi {
           erreur: erreurs['nom'],
           clavier: TextInputType.name,
           remplissage: AutofillHints.name,
-          formats: [LengthLimitingTextInputFormatter(100)],
+          longueurMax: 100,
         ),
         Champ(
           nom: 'Adresse email',

@@ -25,18 +25,21 @@ class CarteLome extends StatelessWidget {
     super.key,
     this.controleur,
     this.couches = const [],
-    this.basLibre = 0,
-    this.fournisseurTuiles,
+    this.avecMention = true,
+    this.toucher,
   });
 
   final MapController? controleur;
   final List<Widget> couches;
 
-  /// Hauteur cachée en bas par un panneau : la mention des auteurs passe au-dessus.
-  final double basLibre;
+  /// À éteindre seulement si l'écran place lui-même [MentionCarte], au-dessus
+  /// d'un panneau qui la cacherait.
+  final bool avecMention;
+  final ValueChanged<LatLng>? toucher;
 
   /// Remplacé dans les tests, qui ne vont pas sur Internet.
-  final TileProvider? fournisseurTuiles;
+  @visibleForTesting
+  static TileProvider Function() fabriquerTuiles = tuilesEnCache;
 
   static const _adresse = String.fromEnvironment(
     'CARTE_URL',
@@ -44,31 +47,32 @@ class CarteLome extends StatelessWidget {
   );
 
   @override
-  Widget build(BuildContext context) => FlutterMap(
-    mapController: controleur,
-    options: MapOptions(
-      initialCenter: centreLome,
-      initialZoom: 14,
-      minZoom: 11,
-      maxZoom: 19,
-      backgroundColor: const Color(0xFFEEF0EC),
-      cameraConstraint: CameraConstraint.containCenter(bounds: limitesCarte),
-      // Le nord reste en haut : une rotation involontaire désoriente.
-      interactionOptions: const InteractionOptions(
-        flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
-      ),
-    ),
-    children: [
-      _Tuiles(adresse: _adresse, fournisseur: fournisseurTuiles),
-      ...couches,
-      Align(
-        alignment: Alignment.bottomRight,
-        child: Padding(
-          padding: EdgeInsets.only(bottom: basLibre),
-          child: const MentionCarte(),
+  Widget build(BuildContext context) => Semantics(
+    label: 'Carte de Lomé',
+    child: FlutterMap(
+      mapController: controleur,
+      options: MapOptions(
+        initialCenter: centreLome,
+        initialZoom: 14,
+        minZoom: 11,
+        maxZoom: 19,
+        backgroundColor: const Color(0xFFEEF0EC),
+        onTap: toucher == null ? null : (_, position) => toucher!(position),
+        cameraConstraint: CameraConstraint.containCenter(bounds: limitesCarte),
+        // Le nord reste en haut : une rotation involontaire désoriente.
+        interactionOptions: const InteractionOptions(
+          flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+          // Sinon la carte prend le clavier au champ de recherche.
+          keyboardOptions: KeyboardOptions.disabled(),
         ),
       ),
-    ],
+      children: [
+        const _Tuiles(adresse: _adresse),
+        ...couches,
+        if (avecMention)
+          const Align(alignment: Alignment.bottomRight, child: MentionCarte()),
+      ],
+    ),
   );
 }
 
@@ -88,10 +92,9 @@ TileProvider tuilesEnCache({http.Client? client, String? dossier}) =>
     );
 
 class _Tuiles extends StatefulWidget {
-  const _Tuiles({required this.adresse, this.fournisseur});
+  const _Tuiles({required this.adresse});
 
   final String adresse;
-  final TileProvider? fournisseur;
 
   @override
   State<_Tuiles> createState() => _TuilesState();
@@ -99,7 +102,7 @@ class _Tuiles extends StatefulWidget {
 
 class _TuilesState extends State<_Tuiles> {
   // Gardé d'un affichage à l'autre, pour ne pas rouvrir les connexions.
-  late final TileProvider _fournisseur = widget.fournisseur ?? tuilesEnCache();
+  late final TileProvider _fournisseur = CarteLome.fabriquerTuiles();
 
   @override
   Widget build(BuildContext context) => TileLayer(
