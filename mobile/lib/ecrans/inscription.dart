@@ -6,6 +6,7 @@ import '../composants.dart';
 import '../formulaire.dart';
 import '../theme.dart';
 import 'choix_compte.dart';
+import 'donnees.dart';
 
 class EcranInscription extends StatefulWidget {
   const EcranInscription({super.key});
@@ -121,6 +122,10 @@ class _EcranInscriptionState extends State<EcranInscription> with Envoi {
           texte: 'Créer mon compte',
           enCours: enCours,
           action: _creer,
+        ),
+        TextButton(
+          onPressed: () => expliquerDonnees(context),
+          child: const Text('Ce que nous faisons de vos données'),
         ),
       ],
     );

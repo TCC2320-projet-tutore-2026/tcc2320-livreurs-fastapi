@@ -65,6 +65,9 @@ void main() {
         await controler(tester);
         await toucher(tester, 'Créer mon compte');
         await controler(tester);
+        await toucher(tester, 'Ce que nous faisons de vos données');
+        await controler(tester);
+        await toucher(tester, 'J’ai compris');
         await toucher(tester, 'En savoir plus');
         await controler(tester);
       });

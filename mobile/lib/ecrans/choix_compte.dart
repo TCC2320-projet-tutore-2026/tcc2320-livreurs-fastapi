@@ -5,6 +5,7 @@ import '../compte.dart';
 import '../composants.dart';
 import '../position.dart';
 import '../theme.dart';
+import 'donnees.dart';
 
 /// Moto ou voiture (EF1.3).
 class ChoixEngin extends StatelessWidget {
@@ -151,7 +152,7 @@ class _AccordPositionState extends State<AccordPosition> {
             children: [
               TextButton(
                 style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                onPressed: () => _expliquer(context),
+                onPressed: () => expliquerPosition(context),
                 child: const Text('En savoir plus'),
               ),
               if (_refus == AccesPosition.bloque && !kIsWeb)
@@ -167,61 +168,3 @@ class _AccordPositionState extends State<AccordPosition> {
     );
   }
 }
-
-/// Ce que le livreur accepte, en clair (loi n° 2019-014).
-void _expliquer(BuildContext context) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  builder: (context) {
-    final textes = Theme.of(context).textTheme;
-    Widget point(String titre, String texte) => Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(titre, style: textes.titleMedium),
-          Text(texte, style: textes.bodyMedium),
-        ],
-      ),
-    );
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('Votre position', style: textes.titleLarge),
-            const SizedBox(height: 16),
-            point(
-              'Quand elle est envoyée',
-              'Au calcul d’une tournée et à l’envoi d’un signalement, jamais '
-                  'le reste du temps. Pendant la tournée, votre téléphone la '
-                  'lit pour vous guider, sans nous l’envoyer.',
-            ),
-            point(
-              'Ce qui est gardé',
-              'Le trajet calculé, avec votre tournée, et l’endroit de chaque '
-                  'signalement. Les autres livreurs ne voient ni votre nom ni '
-                  'votre position.',
-            ),
-            point(
-              'Si vous refusez',
-              'Votre compte fonctionne, mais sans calcul de tournée, sans '
-                  'guidage et sans signalement.',
-            ),
-            point(
-              'Si vous changez d’avis',
-              'Éteignez l’interrupteur dans votre profil. Si vous fermez votre '
-                  'compte, votre nom et votre adresse email sont effacés. Vos '
-                  'signalements restent, sans lien avec vous.',
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('J’ai compris'),
-            ),
-          ],
-        ),
-      ),
-    );
-  },
-);

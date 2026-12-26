@@ -6,6 +6,7 @@ import '../composants.dart';
 import '../formulaire.dart';
 import '../theme.dart';
 import 'choix_compte.dart';
+import 'donnees.dart';
 
 /// Profil : nom, engin, accord à la géolocalisation, sortie (EF1.2 à EF1.4).
 class EcranProfil extends StatefulWidget {
@@ -112,6 +113,10 @@ class _EcranProfilState extends State<EcranProfil> {
                 ),
                 const SizedBox(height: 8),
                 TextButton(
+                  onPressed: () => expliquerDonnees(context),
+                  child: const Text('Ce que nous faisons de vos données'),
+                ),
+                TextButton(
                   style: TextButton.styleFrom(foregroundColor: Couleurs.alerte),
                   onPressed: _enCours
                       ? null
@@ -216,8 +221,8 @@ class _FermetureState extends State<_Fermeture> with Envoi {
       children: [
         const Text(
           'Votre nom et votre adresse email seront effacés, et votre tournée en '
-          'cours arrêtée. Vos signalements restent, sans lien avec vous. '
-          'Impossible de revenir en arrière.',
+          'cours arrêtée. Vos tournées passées et vos signalements restent, '
+          'sans votre nom. Impossible de revenir en arrière.',
         ),
         const SizedBox(height: 16),
         Champ(
