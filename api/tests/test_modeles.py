@@ -156,6 +156,10 @@ REFUS: dict[str, tuple[str, Creation]] = {
             )
         ],
     ),
+    "code sans compte": (
+        "ck_code_otp_un_seul_compte",
+        lambda b: [CodeOtp(code_hache="x", expire_le=LUNDI_8H)],
+    ),
     "deux tournées non archivées": ("uq_tournee_non_archivee", lambda b: [tournee(b)]),
     "tournée archivée sans date de fin": (
         "ck_tournee_date_fin",

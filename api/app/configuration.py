@@ -22,6 +22,8 @@ class Configuration(BaseSettings):
     gmail_adresse: str
     gmail_mot_de_passe: SecretStr
     valhalla_url: str = "http://127.0.0.1:8002"
+    # Page d'administration : seule adresse qu'un navigateur peut utiliser avec l'API.
+    web_url: str = "http://localhost:5173"
 
 
 @lru_cache

@@ -132,13 +132,16 @@ class EchecConnexion(Base):
 
 
 class CodeOtp(Base):
-    """Code envoyé par email pour changer un mot de passe oublié."""
+    """Code envoyé par email à un livreur ou à un administrateur."""
 
     __tablename__ = "code_otp"
 
     id: Mapped[Identifiant]
-    livreur_id: Mapped[uuid.UUID] = mapped_column(
+    livreur_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("livreur.id", ondelete="CASCADE"), index=True
+    )
+    administrateur_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("administrateur.id", ondelete="CASCADE"), index=True
     )
     code_hache: Mapped[str] = mapped_column(String(255))
     cree_le: Mapped[Maintenant]
@@ -146,7 +149,12 @@ class CodeOtp(Base):
     utilise_le: Mapped[Instant | None]
     essais: Mapped[int] = mapped_column(default=0)
 
-    __table_args__ = (CheckConstraint("essais >= 0", name="essais"),)
+    __table_args__ = (
+        CheckConstraint("essais >= 0", name="essais"),
+        CheckConstraint(
+            "num_nonnulls(livreur_id, administrateur_id) = 1", name="un_seul_compte"
+        ),
+    )
 
 
 class Administrateur(Base):
@@ -155,7 +163,8 @@ class Administrateur(Base):
     id: Mapped[Identifiant]
     nom: Mapped[str] = mapped_column(String(100))
     email: Mapped[str] = mapped_column(String(254))
-    mot_de_passe_hache: Mapped[str] = mapped_column(String(255))
+    # Vide tant que la personne invitée n'a pas choisi son mot de passe.
+    mot_de_passe_hache: Mapped[str | None] = mapped_column(String(255))
 
     __table_args__ = (Index("uq_administrateur_email", func.lower(email), unique=True),)
 

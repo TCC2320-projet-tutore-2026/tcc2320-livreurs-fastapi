@@ -12,8 +12,8 @@ from httpx import Response
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from app.codes import CODES_PAR_HEURE, DUREE_CODE, ESSAIS_PAR_CODE
 from app.modeles import CodeOtp, SessionLivreur
-from app.routes.mot_de_passe import CODES_PAR_HEURE, DUREE_CODE, ESSAIS_PAR_CODE
 
 EMAIL = "kossi@exemple.tg"
 ANCIEN = "mot-de-passe-1"

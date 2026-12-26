@@ -27,6 +27,7 @@ def _preparer_base_de_test() -> None:
     os.environ["GMAIL_MOT_DE_PASSE"] = "mot-de-passe-gmail"
     # Seuls les tests de test_carte_reelle.py parlent au vrai Valhalla.
     os.environ["VALHALLA_URL"] = "http://127.0.0.1:9"
+    os.environ["WEB_URL"] = "http://localhost:5173"
 
 
 _preparer_base_de_test()

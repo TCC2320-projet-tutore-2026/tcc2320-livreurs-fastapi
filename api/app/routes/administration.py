@@ -1,12 +1,12 @@
-"""Administration, réservée à notre groupe (SS9). Aucune route n'y crée de compte."""
+"""Comptes repérés, paramètres et statistiques, réservés à notre groupe (SS9)."""
 
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter
 from pydantic import Field
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.base import SessionBase
@@ -17,33 +17,14 @@ from app.enumerations import (
     TypeSignalement,
 )
 from app.erreurs import ErreurApi, reponses_erreur
-from app.modeles import Administrateur, Livreur, Parametres, Route, Signalement
-from app.routes.comptes import Identifiants
+from app.modeles import Livreur, Parametres, Route, Signalement
 from app.routes.rues import Rue
 from app.schemas import Schema, Texte
-from app.securite import (
-    AdministrateurConnecte,
-    SessionAdministrateurOuverte,
-    mot_de_passe_correct,
-    noter_echec,
-    oublier_echecs,
-    ouvrir_session_administrateur,
-    refuser_si_trop_d_essais,
-)
-from app.statistiques import Statistiques, calculer_statistiques
+from app.securite import AdministrateurConnecte
+from app.statistiques import Periode, Statistiques, calculer_statistiques
 from app.validation import compter_les_contredits
 
 routeur = APIRouter(prefix="/administration", tags=["Administration"])
-
-
-class ProfilAdministrateur(Schema):
-    nom: str
-    email: str
-
-
-class ConnexionAdministrateur(Schema):
-    jeton: str
-    administrateur: ProfilAdministrateur
 
 
 class CompteRepere(Schema):
@@ -98,43 +79,6 @@ class Reglages(Schema):
     ecart_max_metres: Annotated[
         int, Field(ge=20, le=500, description="Écart au chemin avant un recalcul")
     ]
-
-
-@routeur.post("/connexion", responses=reponses_erreur(401, 429))
-def se_connecter(donnees: Identifiants, session: SessionBase) -> ConnexionAdministrateur:
-    # Compté à part : le livreur qui a la même adresse n'est pas bloqué.
-    compteur = f"administrateur:{donnees.email}"
-    refuser_si_trop_d_essais(session, compteur)
-    administrateur = session.scalar(
-        select(Administrateur).where(func.lower(Administrateur.email) == donnees.email)
-    )
-    hachage = administrateur.mot_de_passe_hache if administrateur else None
-    if (
-        not mot_de_passe_correct(hachage, donnees.mot_de_passe)
-        or administrateur is None
-    ):
-        noter_echec(session, compteur)
-        session.commit()
-        raise ErreurApi(
-            401, "identifiants_invalides", "Email ou mot de passe incorrect."
-        )
-    oublier_echecs(session, compteur)
-    jeton = ouvrir_session_administrateur(session, administrateur)
-    session.commit()
-    return ConnexionAdministrateur(
-        jeton=jeton, administrateur=ProfilAdministrateur.model_validate(administrateur)
-    )
-
-
-@routeur.post("/deconnexion", status_code=204, responses=reponses_erreur(401))
-def se_deconnecter(ouverte: SessionAdministrateurOuverte, session: SessionBase) -> None:
-    session.delete(ouverte)
-    session.commit()
-
-
-@routeur.get("/moi", responses=reponses_erreur(401))
-def consulter_son_profil(administrateur: AdministrateurConnecte) -> ProfilAdministrateur:
-    return ProfilAdministrateur.model_validate(administrateur)
 
 
 @routeur.get("/comptes-reperes", responses=reponses_erreur(401))
@@ -247,10 +191,6 @@ def modifier_les_parametres(
 def consulter_les_statistiques(
     _: AdministrateurConnecte,
     session: SessionBase,
-    jours: Annotated[
-        int | None,
-        Query(ge=1, le=3650, description="Les derniers jours ; sans valeur, tout"),
-    ] = None,
+    periode: Periode = Periode.TRENTE_JOURS,
 ) -> Statistiques:
-    depuis = datetime.now(UTC) - timedelta(days=jours) if jours else None
-    return calculer_statistiques(session, depuis)
+    return calculer_statistiques(session, periode)

@@ -37,7 +37,7 @@ REGLAGES = {
     "dureeArretMin": 5,
     "ecartMaxMetres": 50,
 }
-MAINTENANT = datetime.now(UTC)
+MAINTENANT = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
 Inscrire = Callable[..., dict[str, str]]
 
 
@@ -102,7 +102,8 @@ def test_connexion_et_deconnexion(client: TestClient, session: Session) -> None:
         "/administration/connexion", json=COMPTE | {"email": "Admin@Exemple.TG"}
     )
     assert reponse.status_code == 200
-    assert reponse.json()["administrateur"] == {"nom": "Ama", "email": COMPTE["email"]}
+    assert reponse.json()["administrateur"]["nom"] == "Ama"
+    assert reponse.json()["administrateur"]["email"] == COMPTE["email"]
     acces = {"Authorization": f"Bearer {reponse.json()['jeton']}"}
     assert client.get("/administration/moi", headers=acces).json()["nom"] == "Ama"
     ouverte = session.scalars(select(SessionAdministrateur)).one()
@@ -337,13 +338,18 @@ def test_statistiques(
     inscrire: Inscrire,
     route: Route,
 ) -> None:
-    def lire(jours: int | None = None) -> dict[str, Any]:
-        suite = f"?jours={jours}" if jours else ""
-        reponse = client.get(f"/administration/statistiques{suite}", headers=admin)
+    def lire(periode: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        chemin = f"/administration/statistiques?periode={periode}"
+        reponse = client.get(chemin, headers=admin)
         assert reponse.status_code == 200
-        return reponse.json()
+        contenu = reponse.json()
+        return contenu, contenu.pop("evolution")
 
-    assert lire() == {
+    assert lire("TOUT")[1] == []
+    vide, jours = lire("TRENTE_JOURS")
+    assert len(jours) == 30
+    assert vide == {
+        "parMois": False,
         "livreursInscrits": 0,
         "livreursSuspendus": 0,
         "livreursActifs": 0,
@@ -382,6 +388,7 @@ def test_statistiques(
     client.post("/moi/fermeture", headers=comptes[3], json={"motDePasse": "mot-de-passe"})
 
     attendu = {
+        "parMois": False,
         "livreursInscrits": 3,
         "livreursSuspendus": 1,
         "livreursActifs": 2,
@@ -397,12 +404,27 @@ def test_statistiques(
             "medianParArretMin": 10,
         },
     }
-    assert lire(jours=30) == attendu
-    tout = lire()
+    trente, jours = lire("TRENTE_JOURS")
+    assert trente == attendu
+    assert jours[-1]["debut"] == f"{MAINTENANT:%Y-%m-%d}"
+    # Un point par jour, sans trou, dont la somme redonne les totaux.
+    assert [jour["colisLivres"] for jour in jours[-7:]] == [1, 0, 1, 1, 1, 2, 0]
+    assert sum(jour["colisLivres"] for jour in jours) == trente["colisLivres"]
+    assert sum(jour["tourneesTerminees"] for jour in jours) == 5
+    assert jours[-2]["signalementsRecus"] == 3
+    assert len(lire("SEPT_JOURS")[1]) == 7
+
+    tout, mois = lire("TOUT")
     assert (tout["livreursActifs"], tout["tourneesTerminees"]) == (3, 6)
     assert (tout["signalementsRecus"], tout["signalementsValides"]) == (4, 2)
     assert tout["ecartFin"]["medianMin"] == 15
-    chemin = "/administration/statistiques?jours=0"
+    assert tout["parMois"] is True
+    assert mois[0]["debut"] == f"{MAINTENANT - timedelta(days=60):%Y-%m-01}"
+    assert mois[0]["colisLivres"] == 4
+    assert sum(m["signalementsRecus"] for m in mois) == 4
+    annee = lire("DOUZE_MOIS")[1]
+    assert (len(annee), annee[-1]) == (12, mois[-1])
+    chemin = "/administration/statistiques?periode=HIER"
     assert client.get(chemin, headers=admin).status_code == 422
 
 
