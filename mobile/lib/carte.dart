@@ -102,7 +102,7 @@ class CarteLome extends StatelessWidget {
 TileProvider tuilesEnCache({http.Client? client, String? dossier}) =>
     NetworkTileProvider(
       httpClient: client,
-      headers: {'User-Agent': 'com.tcc2320.mobile/0.1.0'},
+      headers: {'User-Agent': 'com.tcc2320.mobile/1.0.0'},
       cachingProvider: BuiltInMapCachingProvider.getOrCreateInstance(
         cacheDirectory: dossier,
         overrideFreshAge: const Duration(days: 7),

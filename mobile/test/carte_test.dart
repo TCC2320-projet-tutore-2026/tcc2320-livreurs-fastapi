@@ -58,7 +58,11 @@ void main() {
         await _charger(tuilesEnCache(client: enLigne, dossier: dossier.path)),
         isTrue,
       );
-      expect(demande.headers['User-Agent'], startsWith('com.tcc2320.mobile/'));
+      final version = RegExp(
+        r'^version: ([\d.]+)\+',
+        multiLine: true,
+      ).firstMatch(File('pubspec.yaml').readAsStringSync())![1];
+      expect(demande.headers['User-Agent'], 'com.tcc2320.mobile/$version');
 
       // L'écriture se fait en arrière-plan.
       await Future<void>.delayed(const Duration(milliseconds: 500));

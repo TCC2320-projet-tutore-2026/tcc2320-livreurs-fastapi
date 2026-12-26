@@ -19,7 +19,7 @@ from app.routes import (
 
 app = FastAPI(
     title="API d'optimisation des livraisons",
-    version="0.1.0",
+    version="1.0.0",
     lifespan=entretien,
     responses={422: {"model": ReponseErreur, "description": "Données invalides"}},
 )
