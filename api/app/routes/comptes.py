@@ -158,3 +158,32 @@ def modifier_consentement(
     _noter_consentement(livreur, donnees.accord)
     session.commit()
     return Profil.model_validate(livreur)
+
+
+@routeur.post("/moi/fermeture", status_code=204, responses=_erreurs(401, 403, 429))
+def fermer_compte(
+    donnees: Fermeture, livreur: LivreurConnecte, session: SessionBase
+) -> None:
+    """Efface l'identité du livreur ; ses signalements restent, sans lien avec elle."""
+    email = livreur.email or ""
+    refuser_si_trop_d_essais(session, email)
+    if not mot_de_passe_correct(livreur.mot_de_passe_hache, donnees.mot_de_passe):
+        noter_echec(session, email)
+        session.commit()
+        raise ErreurApi(403, "mot_de_passe_incorrect", "Mot de passe incorrect.")
+
+    maintenant = datetime.now(UTC)
+    session.execute(
+        update(Tournee)
+        .where(
+            Tournee.livreur_id == livreur.id, Tournee.statut != StatutTournee.ARCHIVEE
+        )
+        .values(statut=StatutTournee.ARCHIVEE, date_fin=maintenant)
+    )
+    session.execute(delete(CodeOtp).where(CodeOtp.livreur_id == livreur.id))
+    oublier_echecs(session, email)
+    fermer_sessions(session, livreur)
+    livreur.nom = livreur.email = livreur.mot_de_passe_hache = None
+    livreur.date_fermeture = maintenant
+    _noter_consentement(livreur, False)
+    session.commit()
