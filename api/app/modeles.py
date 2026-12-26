@@ -1,0 +1,312 @@
+"""Tables de la base (diagramme de classes et annexe B du dossier de conception).
+
+Les règles importantes sont garanties par la base elle-même, pas seulement par le code.
+"""
+
+import uuid
+from datetime import datetime, time
+from enum import StrEnum
+from typing import Annotated, Any
+
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    String,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.base import Base
+from app.enumerations import (
+    EtatRoute,
+    JourSemaine,
+    PrioriteColis,
+    StatutCompte,
+    StatutLivraison,
+    StatutSignalement,
+    StatutTournee,
+    TypeEngin,
+    TypeSignalement,
+)
+
+Identifiant = Annotated[uuid.UUID, mapped_column(primary_key=True, default=uuid.uuid4)]
+Instant = Annotated[datetime, mapped_column(DateTime(timezone=True))]
+Maintenant = Annotated[
+    datetime, mapped_column(DateTime(timezone=True), server_default=func.now())
+]
+GeoJson = Annotated[dict[str, Any], mapped_column(JSONB)]
+
+
+def _choix(enumeration: type[StrEnum], nom: str) -> Enum:
+    """Texte limité aux valeurs permises, plus simple à faire évoluer qu'un type PostgreSQL."""
+    return Enum(
+        enumeration, name=nom, native_enum=False, create_constraint=True, length=20
+    )
+
+
+def _position_valide() -> CheckConstraint:
+    return CheckConstraint(
+        "latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180",
+        name="position",
+    )
+
+
+class Livreur(Base):
+    """Un compte fermé garde sa ligne, vidée de l'identité, pour conserver ses signalements."""
+
+    __tablename__ = "livreur"
+
+    id: Mapped[Identifiant]
+    nom: Mapped[str | None] = mapped_column(String(100))
+    email: Mapped[str | None] = mapped_column(String(254))
+    mot_de_passe_hache: Mapped[str | None] = mapped_column(String(255))
+    engin: Mapped[TypeEngin] = mapped_column(_choix(TypeEngin, "engin"))
+    statut_compte: Mapped[StatutCompte] = mapped_column(
+        _choix(StatutCompte, "statut_compte"), default=StatutCompte.ACTIF
+    )
+    motif_suspension: Mapped[str | None] = mapped_column(String(500))
+    consentement_gps: Mapped[bool] = mapped_column(default=False)
+    date_consentement: Mapped[Instant | None]
+    date_fermeture: Mapped[Instant | None]
+
+    __table_args__ = (
+        Index("uq_livreur_email", func.lower(email), unique=True),
+        CheckConstraint(
+            "CASE WHEN date_fermeture IS NULL"
+            " THEN num_nulls(nom, email, mot_de_passe_hache) = 0"
+            " ELSE num_nonnulls(nom, email, mot_de_passe_hache) = 0 END",
+            name="identite",
+        ),
+        CheckConstraint(
+            "statut_compte <> 'SUSPENDU' OR motif_suspension IS NOT NULL",
+            name="motif_suspension",
+        ),
+        CheckConstraint(
+            "NOT consentement_gps OR date_consentement IS NOT NULL",
+            name="date_consentement",
+        ),
+    )
+
+
+class CodeOtp(Base):
+    """Code envoyé par email pour changer un mot de passe oublié."""
+
+    __tablename__ = "code_otp"
+
+    id: Mapped[Identifiant]
+    livreur_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("livreur.id", ondelete="CASCADE"), index=True
+    )
+    code_hache: Mapped[str] = mapped_column(String(255))
+    cree_le: Mapped[Maintenant]
+    expire_le: Mapped[Instant]
+    utilise_le: Mapped[Instant | None]
+    essais: Mapped[int] = mapped_column(default=0)
+
+    __table_args__ = (CheckConstraint("essais >= 0", name="essais"),)
+
+
+class Administrateur(Base):
+    __tablename__ = "administrateur"
+
+    id: Mapped[Identifiant]
+    nom: Mapped[str] = mapped_column(String(100))
+    email: Mapped[str] = mapped_column(String(254))
+    mot_de_passe_hache: Mapped[str] = mapped_column(String(255))
+
+    __table_args__ = (Index("uq_administrateur_email", func.lower(email), unique=True),)
+
+
+class Tournee(Base):
+    __tablename__ = "tournee"
+
+    id: Mapped[Identifiant]
+    livreur_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("livreur.id"), index=True)
+    date_creation: Mapped[Maintenant]
+    date_fin: Mapped[Instant | None]
+    statut: Mapped[StatutTournee] = mapped_column(
+        _choix(StatutTournee, "statut"), default=StatutTournee.EN_PREPARATION
+    )
+    # Engin au moment de la tournée : le livreur peut en changer ensuite.
+    engin: Mapped[TypeEngin] = mapped_column(_choix(TypeEngin, "engin"))
+    distance_parcourue_km: Mapped[float | None]
+
+    points: Mapped[list["PointLivraison"]] = relationship(
+        cascade="all, delete-orphan", order_by="PointLivraison.rang_passage"
+    )
+    itineraire: Mapped["Itineraire | None"] = relationship(cascade="all, delete-orphan")
+
+    __table_args__ = (
+        Index(
+            "uq_tournee_non_archivee",
+            "livreur_id",
+            unique=True,
+            postgresql_where=text("statut <> 'ARCHIVEE'"),
+        ),
+        CheckConstraint(
+            "(statut = 'ARCHIVEE') = (date_fin IS NOT NULL)", name="date_fin"
+        ),
+        CheckConstraint("distance_parcourue_km >= 0", name="distance"),
+    )
+
+
+class PointLivraison(Base):
+    __tablename__ = "point_livraison"
+
+    id: Mapped[Identifiant]
+    tournee_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tournee.id", ondelete="CASCADE"), index=True
+    )
+    libelle_repere: Mapped[str] = mapped_column(String(200))
+    latitude: Mapped[float]
+    longitude: Mapped[float]
+    priorite: Mapped[PrioriteColis] = mapped_column(
+        _choix(PrioriteColis, "priorite"), default=PrioriteColis.NON_URGENT
+    )
+    # Vide tant que la tournée n'a pas été calculée.
+    rang_passage: Mapped[int | None]
+    statut: Mapped[StatutLivraison] = mapped_column(
+        _choix(StatutLivraison, "statut"), default=StatutLivraison.A_LIVRER
+    )
+
+    __table_args__ = (
+        _position_valide(),
+        CheckConstraint("rang_passage >= 1", name="rang_passage"),
+    )
+
+
+class Itineraire(Base):
+    __tablename__ = "itineraire"
+
+    id: Mapped[Identifiant]
+    # Unique : un recalcul remplace l'itinéraire précédent.
+    tournee_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tournee.id", ondelete="CASCADE"), unique=True
+    )
+    calcule_le: Mapped[Maintenant]
+    trace_geo_json: Mapped[GeoJson]
+    distance_km: Mapped[float]
+    duree_min: Mapped[int]
+
+    __table_args__ = (
+        CheckConstraint("distance_km >= 0 AND duree_min >= 0", name="mesures"),
+    )
+
+
+class Route(Base):
+    """Une rue d'OpenStreetMap, ou un morceau de rue si elle est longue."""
+
+    __tablename__ = "route"
+
+    id: Mapped[Identifiant]
+    identifiant_externe: Mapped[str] = mapped_column(String(50), unique=True)
+    # La plupart des rues de Lomé n'ont pas de nom sur la carte.
+    nom_voie: Mapped[str | None] = mapped_column(String(200))
+    trace_geo_json: Mapped[GeoJson]
+    etat: Mapped[EtatRoute] = mapped_column(
+        _choix(EtatRoute, "etat"), default=EtatRoute.PRATICABLE
+    )
+    interdite_moto: Mapped[bool] = mapped_column(default=False)
+    interdite_voiture: Mapped[bool] = mapped_column(default=False)
+
+    plages: Mapped[list["PlageEmbouteillage"]] = relationship(
+        cascade="all, delete-orphan"
+    )
+
+
+class PlageEmbouteillage(Base):
+    __tablename__ = "plage_embouteillage"
+
+    id: Mapped[Identifiant]
+    route_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("route.id", ondelete="CASCADE")
+    )
+    jour: Mapped[JourSemaine] = mapped_column(_choix(JourSemaine, "jour"))
+    heure_debut: Mapped[time]
+    # Minuit (00:00) marque la fin de la dernière plage de la journée.
+    heure_fin: Mapped[time]
+
+    __table_args__ = (
+        UniqueConstraint("route_id", "jour", "heure_debut"),
+        CheckConstraint(
+            "heure_fin > heure_debut OR heure_fin = '00:00'", name="heures"
+        ),
+    )
+
+
+class Signalement(Base):
+    """Jamais supprimé : un déclencheur de la base refuse tout DELETE (RG5)."""
+
+    __tablename__ = "signalement"
+
+    id: Mapped[Identifiant]
+    livreur_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("livreur.id"), index=True)
+    route_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("route.id"))
+    type: Mapped[TypeSignalement] = mapped_column(_choix(TypeSignalement, "type"))
+    # Voie interdite : engin visé. Route praticable : engin de l'auteur à ce moment-là.
+    engin_concerne: Mapped[TypeEngin | None] = mapped_column(
+        _choix(TypeEngin, "engin_concerne")
+    )
+    latitude: Mapped[float]
+    longitude: Mapped[float]
+    horodatage: Mapped[Maintenant]
+    statut: Mapped[StatutSignalement] = mapped_column(
+        _choix(StatutSignalement, "statut"), default=StatutSignalement.EN_ATTENTE
+    )
+
+    __table_args__ = (
+        Index("ix_signalement_decompte", "route_id", "type", "statut"),
+        _position_valide(),
+        CheckConstraint(
+            "type NOT IN ('VOIE_INTERDITE', 'ROUTE_PRATICABLE')"
+            " OR engin_concerne IS NOT NULL",
+            name="engin_obligatoire",
+        ),
+    )
+
+
+class Parametres(Base):
+    """Une seule ligne, créée par la migration et modifiée par les administrateurs."""
+
+    __tablename__ = "parametres"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False, default=1)
+    seuil_validation: Mapped[int] = mapped_column(default=3)
+    seuil_reintegration: Mapped[int] = mapped_column(default=2)
+    facteur_penalite: Mapped[float] = mapped_column(default=1.5)
+    duree_arret_min: Mapped[int] = mapped_column(default=5)
+    ecart_max_metres: Mapped[int] = mapped_column(default=50)
+
+    __table_args__ = (
+        CheckConstraint("id = 1", name="ligne_unique"),
+        CheckConstraint("seuil_validation >= 1", name="seuil_validation"),
+        CheckConstraint(
+            "seuil_reintegration BETWEEN 1 AND 3", name="seuil_reintegration"
+        ),
+        CheckConstraint("facteur_penalite >= 1", name="facteur_penalite"),
+        CheckConstraint("duree_arret_min >= 0", name="duree_arret_min"),
+        CheckConstraint("ecart_max_metres > 0", name="ecart_max_metres"),
+    )
+
+
+class LieuRepere(Base):
+    """Lieu connu de Lomé, chargé depuis OpenStreetMap pour la recherche."""
+
+    __tablename__ = "lieu_repere"
+
+    id: Mapped[Identifiant]
+    identifiant_externe: Mapped[str] = mapped_column(String(50), unique=True)
+    nom: Mapped[str] = mapped_column(String(200))
+    # Nom en minuscules et sans accents.
+    nom_recherche: Mapped[str] = mapped_column(String(200))
+    categorie: Mapped[str] = mapped_column(String(50))
+    latitude: Mapped[float]
+    longitude: Mapped[float]
+
+    __table_args__ = (_position_valide(),)

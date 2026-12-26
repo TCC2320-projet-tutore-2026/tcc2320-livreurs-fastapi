@@ -2,6 +2,7 @@ from logging.config import fileConfig
 
 from alembic import context
 
+from app import modeles  # noqa: F401 : déclare les tables à Alembic
 from app.base import Base, creer_moteur
 from app.configuration import obtenir_configuration
 
