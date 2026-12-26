@@ -116,6 +116,24 @@ void main() {
         await controler(tester);
         await toucher(tester, 'Absent');
         await controler(tester);
+        // Le message affiché ne cache pas le bouton.
+        expect(find.text('Signaler').hitTestable(), findsOneWidget);
+        await toucher(tester, 'Signaler');
+        await controler(tester);
+        serveur.rue['nomVoie'] =
+            'Boulevard du 13 Janvier prolongé vers le port';
+        await tester.tapAt(const Offset(160, 130));
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pumpAndSettle();
+        await controler(tester);
+        await toucher(tester, 'Voie interdite');
+        await controler(tester);
+        serveur.enPanne = true;
+        await toucher(tester, 'Voiture');
+        await controler(tester);
+        serveur.enPanne = false;
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
         (GeolocatorPlatform.instance as FauxGps).couper();
         await tester.pumpAndSettle();
         await controler(tester);

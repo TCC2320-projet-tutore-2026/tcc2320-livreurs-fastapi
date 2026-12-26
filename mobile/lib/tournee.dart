@@ -87,7 +87,7 @@ class PointLivraison {
   LatLng get position => LatLng(latitude, longitude);
 }
 
-List<LatLng> _lireLigne(Object? coordonnees) => [
+List<LatLng> lireLigne(Object? coordonnees) => [
   // Le GeoJSON écrit la longitude d'abord.
   for (final paire in coordonnees! as List<Object?>)
     if (paire case [final num longitude, final num latitude])
@@ -109,7 +109,7 @@ class Etape {
     final infos = valeurs['properties']! as Map<String, Object?>;
     return Etape(
       pointId: infos['pointId']! as String,
-      ligne: _lireLigne((valeurs['geometry']! as Map)['coordinates']),
+      ligne: lireLigne((valeurs['geometry']! as Map)['coordinates']),
       distanceKm: (infos['distanceKm']! as num).toDouble(),
       dureeMin: (infos['dureeMin']! as num).toDouble(),
     );
@@ -184,7 +184,7 @@ class Tournee {
           for (final ligne
               in ((route! as Map)['traceGeoJson'] as Map)['coordinates']
                   as List<Object?>)
-            _lireLigne(ligne),
+            lireLigne(ligne),
       ],
       ecartMaxM: valeurs['ecartMaxMetres'] as int?,
     );

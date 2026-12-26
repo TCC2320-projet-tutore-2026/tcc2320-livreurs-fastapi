@@ -13,18 +13,12 @@ import '../compte.dart';
 import '../composants.dart';
 import '../guidage.dart';
 import '../position.dart';
+import '../signalement.dart';
 import '../theme.dart';
 import '../tournee.dart';
 import 'ma_tournee.dart';
 import 'profil.dart';
-
-/// Un message sous le prochain colis, avec au plus un geste à faire.
-typedef _Message = ({
-  String texte,
-  bool alerte,
-  String? bouton,
-  VoidCallback? action,
-});
+import 'signalement.dart';
 
 /// La tournée en route : carte, prochain colis et marquage (EF2.4, EF4.2, EF4.3).
 class EcranNavigation extends StatefulWidget {
@@ -50,7 +44,7 @@ class _EcranNavigationState extends State<EcranNavigation> {
   /// La carte suit le livreur, tant qu'il ne la déplace pas lui-même.
   bool _centree = true;
 
-  _Message? _message;
+  Message? _message;
   Timer? _finMessage;
 
   bool _calcul = false;
@@ -61,6 +55,9 @@ class _EcranNavigationState extends State<EcranNavigation> {
 
   /// Un marquage est en route vers le serveur.
   bool _envoi = false;
+
+  /// Le livreur choisit une rue à signaler, sans quitter la carte (EF4.4).
+  Signalisation? _signalisation;
 
   /// La dernière tournée affichée, et celle que le marquage en route donnera.
   Tournee? _derniere;
@@ -105,6 +102,7 @@ class _EcranNavigationState extends State<EcranNavigation> {
     _horloge.cancel();
     _finMessage?.cancel();
     _repos?.cancel();
+    _signalisation?.dispose();
     _carte.dispose();
     super.dispose();
   }
@@ -185,7 +183,8 @@ class _EcranNavigationState extends State<EcranNavigation> {
   /// Recalcule si un colis a changé ou si le livreur a quitté le chemin (RG8).
   void _verifier() {
     if (!mounted || _calcul || _envoi || _releve == null) return;
-    // La liste est ouverte par-dessus : on attend que le livreur ait fini.
+    // Un signalement ou la liste par-dessus : on attend que le livreur ait fini.
+    if (_signalisation != null) return;
     if (ModalRoute.of(context)?.isCurrent != true) return;
     final tournee = _tournees.enCours;
     final engin = Compte.de(context).profil?.engin;
@@ -367,8 +366,100 @@ class _EcranNavigationState extends State<EcranNavigation> {
     _verifier();
   }
 
+  void _signaler() {
+    if (_releve == null || _accord != true || _panne != null) {
+      _refuserSignalement();
+      return;
+    }
+    final signalisation = Signalisation(Compte.de(context).api);
+    signalisation.addListener(() => _montrerRue(signalisation));
+    // La carte ne bouge plus sous le doigt, et les rues sont assez grandes.
+    setState(() {
+      _centree = false;
+      _signalisation = signalisation;
+    });
+    if (_carte.camera.zoom < 16) _carte.move(_carte.camera.center, 16);
+  }
+
+  /// Un signalement est joint à la position du livreur (EF3.2).
+  void _refuserSignalement() => showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Position nécessaire'),
+      content: Text(
+        _accord == true
+            ? 'Un signalement part avec votre position, que votre téléphone ne '
+                  'donne pas encore. Réessayez dans un instant.'
+            : 'Un signalement part avec votre position. Autorisez-la dans '
+                  'votre profil pour signaler une rue.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Compris'),
+        ),
+      ],
+    ),
+  );
+
+  /// Remonte la rue choisie si les quatre choix la cachent.
+  void _montrerRue(Signalisation signalisation) {
+    if (!mounted) return;
+    setState(() {});
+    final endroit = signalisation.endroit;
+    if (signalisation.rue == null || signalisation.cherche || endroit == null) {
+      return;
+    }
+    final camera = _carte.camera;
+    final hauteur = camera.nonRotatedSize.height;
+    if (camera.latLngToScreenOffset(endroit).dy < hauteur * 0.42) return;
+    _carte.move(endroit, camera.zoom, offset: Offset(0, -hauteur * 0.22));
+  }
+
+  Future<void> _envoyerSignalement(TypeSignalement type, Engin? engin) async {
+    final signalisation = _signalisation!;
+    final rue = signalisation.rue!;
+    final valide = await signalisation.envoyer(
+      type,
+      position: _releve!.position,
+      engin: engin,
+    );
+    // Pas parti : l'erreur est affichée, et les choix restent ouverts.
+    if (!mounted || valide == null) return;
+    HapticFeedback.mediumImpact();
+    if (_signalisation == signalisation) _fermerSignalement();
+    if (!valide) {
+      _dire(
+        '${rue.nom} : signalement envoyé. Il comptera quand d’autres livreurs '
+        'l’auront confirmé.',
+      );
+      return;
+    }
+    _dire(
+      '${rue.nom} : confirmé par plusieurs livreurs. Les prochains calculs en '
+      'tiennent compte.',
+      bouton: 'Recalculer',
+      action: () {
+        if (!_calcul && !_envoi && _releve != null) _recalculer();
+      },
+    );
+    try {
+      // La carte montre tout de suite la route écartée, ou rouverte.
+      await _tournees.charger();
+    } on ErreurApi {
+      // Elle la montrera au prochain calcul.
+    }
+  }
+
+  void _fermerSignalement() {
+    _signalisation?.dispose();
+    _signalisation = null;
+    _recentrer();
+    _verifier();
+  }
+
   /// Ce qui empêche d'avancer passe avant la confirmation d'un geste.
-  _Message? get _aDire {
+  Message? get _aDire {
     if (_accord != true) {
       return (
         texte: 'Sans votre position, l’application ne peut pas vous guider.',
@@ -407,96 +498,142 @@ class _EcranNavigationState extends State<EcranNavigation> {
         ? 'Recherche de votre position…'
         : null;
 
-    return Scaffold(
-      body: Stack(
-        children: [
-          CarteLome(
-            controleur: _carte,
-            avecMention: false,
-            margeTuiles: 0,
-            deplacer: () {
-              if (_centree) setState(() => _centree = false);
-            },
-            couches: [
-              _Chemins(tournee, etape: etape, avancee: avancee),
-              _Marques(tournee, releve: releve),
-            ],
-          ),
-          SafeArea(
-            bottom: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
-                  child: _CarteProchain(
-                    point: prochain,
-                    engin: tournee.engin,
-                    etape: etape,
-                    avancee: avancee,
-                    // Devant la porte, ou au bout du chemin s'il s'arrête avant.
-                    arrive:
-                        releve != null &&
-                        (metresEntre(releve.position, prochain.position) <=
-                                40 ||
-                            (avancee?.aFaireM ?? 100) <= 30),
-                    ouvrirListe: _ouvrirListe,
-                  ),
-                ),
-                // Vide, cette place laisse passer les doigts jusqu'à la carte.
-                Expanded(
-                  child: Stack(
-                    children: [
-                      if (!_centree)
-                        Positioned(
-                          right: 14,
-                          bottom: 8,
-                          child: BoutonRond(
-                            icone: Icons.my_location,
-                            nom: 'Me recentrer',
-                            action: _recentrer,
-                          ),
-                        ),
-                      Align(
-                        alignment: Alignment.topCenter,
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
-                          hitTestBehavior: HitTestBehavior.deferToChild,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            spacing: 8,
-                            children: [
-                              if (attente != null) _Attente(attente),
-                              if (_aDire case final message?) _Bandeau(message),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                // Sur une seule ligne, même avec de très grands textes.
-                MediaQuery.withClampedTextScaling(
-                  maxScaleFactor: 1.3,
-                  child: Row(
-                    children: [
-                      if (tournee.routesEcartees.isNotEmpty) const _Legende(),
-                      const Spacer(),
-                      const MentionCarte(),
-                    ],
-                  ),
-                ),
-                _Commandes(
-                  tournee: tournee,
+    final signalisation = _signalisation;
+
+    return PopScope(
+      // « Retour » quitte d'abord le signalement.
+      canPop: signalisation == null,
+      onPopInvokedWithResult: (parti, _) {
+        if (!parti) _fermerSignalement();
+      },
+      child: Scaffold(
+        body: Stack(
+          children: [
+            CarteLome(
+              controleur: _carte,
+              avecMention: false,
+              margeTuiles: 0,
+              toucher: signalisation?.choisir,
+              deplacer: () {
+                if (_centree) setState(() => _centree = false);
+              },
+              couches: [
+                _Chemins(
+                  tournee,
                   etape: etape,
                   avancee: avancee,
-                  envoi: _envoi,
-                  marquer: (statut) => _marquer(prochain, statut),
+                  enRetrait: signalisation != null,
                 ),
+                if (signalisation != null) CoucheSignalement(signalisation),
+                _Marques(tournee, releve: releve),
               ],
             ),
-          ),
-        ],
+            // Déjà gros, ces textes ne doivent pas chasser la carte de l'écran.
+            MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.3,
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+                      child: signalisation != null
+                          ? AideSignalement(signalisation)
+                          : _CarteProchain(
+                              point: prochain,
+                              engin: tournee.engin,
+                              etape: etape,
+                              avancee: avancee,
+                              // Devant la porte, ou au bout du chemin s'il s'arrête avant.
+                              arrive:
+                                  releve != null &&
+                                  (metresEntre(
+                                            releve.position,
+                                            prochain.position,
+                                          ) <=
+                                          40 ||
+                                      (avancee?.aFaireM ?? 100) <= 30),
+                              ouvrirListe: _ouvrirListe,
+                            ),
+                    ),
+                    // Vide, cette place laisse passer les doigts jusqu'à la carte.
+                    Expanded(
+                      child: signalisation != null
+                          ? const SizedBox.expand()
+                          : Stack(
+                              children: [
+                                Positioned(
+                                  right: 14,
+                                  bottom: 8,
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    spacing: 10,
+                                    children: [
+                                      if (!_centree)
+                                        BoutonRond(
+                                          icone: Icons.my_location,
+                                          nom: 'Me recentrer',
+                                          action: _recentrer,
+                                        ),
+                                      _BoutonSignaler(_signaler),
+                                    ],
+                                  ),
+                                ),
+                                Align(
+                                  alignment: Alignment.topCenter,
+                                  child: SingleChildScrollView(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      14,
+                                      8,
+                                      14,
+                                      0,
+                                    ),
+                                    hitTestBehavior:
+                                        HitTestBehavior.deferToChild,
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      spacing: 8,
+                                      children: [
+                                        if (attente != null) Attente(attente),
+                                        if (_aDire case final message?)
+                                          Bandeau(message),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                    ),
+                    Row(
+                      children: [
+                        if (tournee.routesEcartees.isNotEmpty) const _Legende(),
+                        const Spacer(),
+                        const MentionCarte(),
+                      ],
+                    ),
+                    if (signalisation != null)
+                      PanneauSignalement(
+                        signalisation: signalisation,
+                        engin: tournee.engin,
+                        envoyer: _envoyerSignalement,
+                        fermer: _fermerSignalement,
+                      )
+                    else
+                      _Commandes(
+                        tournee: tournee,
+                        etape: etape,
+                        avancee: avancee,
+                        envoi: _envoi,
+                        marquer: (statut) => _marquer(prochain, statut),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -504,11 +641,19 @@ class _EcranNavigationState extends State<EcranNavigation> {
 
 /// Le chemin à suivre, celui d'après, et les routes écartées (EF4.2, EF4.5).
 class _Chemins extends StatelessWidget {
-  const _Chemins(this.tournee, {required this.etape, required this.avancee});
+  const _Chemins(
+    this.tournee, {
+    required this.etape,
+    required this.avancee,
+    required this.enRetrait,
+  });
 
   final Tournee tournee;
   final Etape? etape;
   final Avancee? avancee;
+
+  /// Pâli, pour laisser voir la rue à signaler.
+  final bool enRetrait;
 
   @override
   Widget build(BuildContext context) {
@@ -532,7 +677,9 @@ class _Chemins extends StatelessWidget {
         if (etape != null)
           Polyline(
             points: avancee?.devant ?? etape!.ligne,
-            color: Couleurs.vert,
+            color: enRetrait
+                ? Couleurs.vert.withValues(alpha: 0.4)
+                : Couleurs.vert,
             strokeWidth: 7,
             borderColor: Colors.white,
             borderStrokeWidth: 2,
@@ -540,6 +687,25 @@ class _Chemins extends StatelessWidget {
       ],
     );
   }
+}
+
+class _BoutonSignaler extends StatelessWidget {
+  const _BoutonSignaler(this.action);
+
+  final VoidCallback action;
+
+  @override
+  Widget build(BuildContext context) => FilledButton.icon(
+    style: FilledButton.styleFrom(
+      backgroundColor: Colors.white,
+      foregroundColor: Couleurs.encre,
+      minimumSize: const Size(64, 54),
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+    ),
+    onPressed: action,
+    icon: const Icon(Icons.flag_outlined, size: 22),
+    label: const Text('Signaler'),
+  );
 }
 
 class _Legende extends StatelessWidget {
@@ -754,80 +920,6 @@ class _CarteProchain extends StatelessWidget {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Attente extends StatelessWidget {
-  const _Attente(this.texte);
-
-  final String texte;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    liveRegion: true,
-    child: Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(20),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
-          spacing: 12,
-          children: [
-            const SizedBox.square(
-              dimension: 20,
-              child: CircularProgressIndicator(strokeWidth: 2.5),
-            ),
-            Expanded(
-              child: Text(texte, style: Theme.of(context).textTheme.bodyLarge),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-class _Bandeau extends StatelessWidget {
-  const _Bandeau(this.message);
-
-  final _Message message;
-
-  @override
-  Widget build(BuildContext context) {
-    final encre = message.alerte ? Couleurs.alerteFonce : Couleurs.vertFonce;
-    return Semantics(
-      liveRegion: true,
-      child: Material(
-        color: message.alerte ? Couleurs.alertePale : Couleurs.vertPale,
-        borderRadius: BorderRadius.circular(20),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          child: OverflowBar(
-            alignment: MainAxisAlignment.spaceBetween,
-            overflowAlignment: OverflowBarAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Text(
-                  message.texte,
-                  style: Theme.of(context).textTheme.bodyLarge
-                      ?.copyWith(color: encre, fontWeight: FontWeight.w500),
-                ),
-              ),
-              if (message.bouton case final bouton?)
-                TextButton(
-                  style: TextButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    foregroundColor: encre,
-                  ),
-                  onPressed: message.action,
-                  child: Text(bouton),
-                ),
-            ],
-          ),
         ),
       ),
     );

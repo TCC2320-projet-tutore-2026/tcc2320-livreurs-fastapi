@@ -47,6 +47,31 @@ class FauxServeur {
   /// Le prochain marquage est enregistré, mais sa réponse se perd.
   bool reponsePerdue = false;
 
+  /// Les signalements reçus, et si le prochain est confirmé par assez d'autres.
+  final signalements = <Map<String, Object?>>[];
+  bool confirme = false;
+
+  /// La rue trouvée sous le doigt.
+  final rue = <String, Object?>{
+    'id': 'r1',
+    'nomVoie': 'Rue Kokéti',
+    'etat': 'PRATICABLE',
+    'interditeMoto': false,
+    'interditeVoiture': false,
+    'traceGeoJson': {
+      'type': 'MultiLineString',
+      'coordinates': [
+        [
+          [1.211, 6.138],
+          [1.213, 6.138],
+        ],
+      ],
+    },
+  };
+
+  /// Erreur rendue quand le livreur touche la carte.
+  (int, String, String)? refusRue;
+
   /// Retarde la réponse à cette recherche.
   final retards = <String, Duration>{};
 
@@ -214,7 +239,20 @@ class FauxServeur {
             },
         ]);
       case 'POST /routes/proche':
-        return _json(200, {'nomVoie': 'Rue Kokéti'});
+        if (refusRue case (final statut, final code, final message)) {
+          return _erreur(statut, code, message);
+        }
+        return _json(200, rue);
+      case 'POST /signalements':
+        signalements.add(corps);
+        if (confirme && corps['type'] == 'ROUTE_DEGRADEE') {
+          rue['etat'] = 'DEGRADEE';
+          (tournee!['routesEcartees']! as List).add(rue);
+        }
+        return _json(201, {
+          'statut': confirme ? 'VALIDE' : 'EN_ATTENTE',
+          'route': rue,
+        });
       case 'GET /tournees':
         return _json(200, {'totalLivres': 1204, 'distanceTotaleKm': 2318.4});
       case 'POST /tournees':
@@ -301,7 +339,7 @@ class FauxServeur {
       ..['engin'] = livreur!['engin']
       ..['statut'] = 'EN_COURS'
       ..['ecartMaxMetres'] = 50
-      ..['routesEcartees'] = [
+      ..['routesEcartees'] = <Map<String, Object?>>[
         {
           'traceGeoJson': {
             'type': 'MultiLineString',

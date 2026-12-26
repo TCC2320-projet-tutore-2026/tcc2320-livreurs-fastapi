@@ -245,3 +245,87 @@ class _PeintreTrajet extends CustomPainter {
   @override
   bool shouldRepaint(_PeintreTrajet ancien) => ancien.avancee != avancee;
 }
+
+/// Ce que montre un [Bandeau], avec au plus un geste à faire.
+typedef Message = ({
+  String texte,
+  bool alerte,
+  String? bouton,
+  VoidCallback? action,
+});
+
+/// Une attente, par-dessus la carte.
+class Attente extends StatelessWidget {
+  const Attente(this.texte, {super.key});
+
+  final String texte;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(20),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          spacing: 12,
+          children: [
+            const SizedBox.square(
+              dimension: 20,
+              child: CircularProgressIndicator(strokeWidth: 2.5),
+            ),
+            Expanded(
+              child: Text(texte, style: Theme.of(context).textTheme.bodyLarge),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Une réussite ou un problème, par-dessus la carte.
+class Bandeau extends StatelessWidget {
+  const Bandeau(this.message, {super.key});
+
+  final Message message;
+
+  @override
+  Widget build(BuildContext context) {
+    final encre = message.alerte ? Couleurs.alerteFonce : Couleurs.vertFonce;
+    return Semantics(
+      liveRegion: true,
+      child: Material(
+        color: message.alerte ? Couleurs.alertePale : Couleurs.vertPale,
+        borderRadius: BorderRadius.circular(20),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: OverflowBar(
+            alignment: MainAxisAlignment.spaceBetween,
+            overflowAlignment: OverflowBarAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Text(
+                  message.texte,
+                  style: Theme.of(context).textTheme.bodyLarge
+                      ?.copyWith(color: encre, fontWeight: FontWeight.w500),
+                ),
+              ),
+              if (message.bouton case final bouton?)
+                TextButton(
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    foregroundColor: encre,
+                  ),
+                  onPressed: message.action,
+                  child: Text(bouton),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
