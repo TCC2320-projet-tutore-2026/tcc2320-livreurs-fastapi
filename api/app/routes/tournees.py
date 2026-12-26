@@ -13,8 +13,9 @@ from sqlalchemy.orm import Session
 from app.base import SessionBase
 from app.enumerations import PrioriteColis, StatutLivraison, StatutTournee, TypeEngin
 from app.erreurs import ErreurApi, reponses_erreur
+from app.geographie import refuser_hors_de_lome
 from app.modeles import Livreur, PointLivraison, Tournee
-from app.schemas import Schema, Texte
+from app.schemas import Latitude, Longitude, Schema, Texte
 from app.securite import LivreurConnecte
 
 # Valhalla accepte 50 positions par calcul, départ compris.
@@ -26,8 +27,8 @@ routeur = APIRouter(prefix="/tournees", tags=["Tournées"])
 
 class NouveauPoint(Schema):
     libelle_repere: Annotated[Texte, Field(max_length=200)]
-    latitude: Annotated[float, Field(ge=-90, le=90, allow_inf_nan=False)]
-    longitude: Annotated[float, Field(ge=-180, le=180, allow_inf_nan=False)]
+    latitude: Latitude
+    longitude: Longitude
     priorite: PrioriteColis = PrioriteColis.NON_URGENT
 
 
@@ -218,6 +219,7 @@ def ajouter_un_point(
     session: SessionBase,
 ) -> Point:
     """Le point reste sans rang de passage jusqu'au prochain calcul."""
+    refuser_hors_de_lome((donnees.latitude, donnees.longitude))
     tournee = _tournee_du_livreur(session, livreur, tournee_id, modifier=True)
     _refuser_si_archivee(tournee)
     restants = sum(p.statut == StatutLivraison.A_LIVRER for p in tournee.points)

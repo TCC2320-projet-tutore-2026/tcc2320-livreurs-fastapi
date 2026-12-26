@@ -37,3 +37,6 @@ Texte = Annotated[
 
 Email = Annotated[EmailStr, AfterValidator(str.lower)]
 NouveauMotDePasse = Annotated[str, Field(min_length=8, max_length=128)]
+
+Latitude = Annotated[float, Field(ge=-90, le=90, allow_inf_nan=False)]
+Longitude = Annotated[float, Field(ge=-180, le=180, allow_inf_nan=False)]

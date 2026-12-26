@@ -280,6 +280,14 @@ def test_point_invalide(telephone: Telephone, champ: str, valeur: Any) -> None:
     assert list(reponse.json()["champs"]) == [champ]
 
 
+def test_point_hors_de_lome(telephone: Telephone) -> None:
+    tournee = telephone.creer()
+    ghana = POINT | {"latitude": 6.118, "longitude": 1.19}
+    reponse = telephone.appeler("post", f"/tournees/{tournee}/points", ghana)
+    assert_refus(reponse, 422, "hors_de_lome")
+    assert telephone.lire(tournee)["points"] == []
+
+
 @pytest.mark.parametrize("valeur", [-1, 1001, None, "beaucoup"])
 def test_distance_invalide(telephone: Telephone, valeur: Any) -> None:
     chemin = f"/tournees/{telephone.creer()}/distance"
