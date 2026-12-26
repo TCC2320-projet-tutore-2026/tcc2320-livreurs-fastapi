@@ -1,0 +1,26 @@
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+FICHIER_ENV = Path(__file__).resolve().parent.parent / ".env"
+
+
+class Configuration(BaseSettings):
+    """Réglages lus dans api/.env ; une variable d'environnement l'emporte sur le fichier."""
+
+    model_config = SettingsConfigDict(
+        env_file=FICHIER_ENV,
+        env_file_encoding="utf-8",
+        extra="ignore",
+        # Sans cela, une erreur de configuration afficherait le mot de passe de la base.
+        hide_input_in_errors=True,
+    )
+
+    database_url: str = Field(repr=False)
+
+
+@lru_cache
+def obtenir_configuration() -> Configuration:
+    return Configuration()
