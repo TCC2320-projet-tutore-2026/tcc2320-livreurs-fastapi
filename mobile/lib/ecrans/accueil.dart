@@ -1,23 +1,50 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../api.dart';
+import '../compte.dart';
 import '../composants.dart';
 import '../theme.dart';
 import 'carte_ville.dart';
+import 'profil.dart';
 
-/// Accueil provisoire du socle : la tournée et l'historique le rempliront.
+/// Accueil. La tournée du moment et l'historique le rempliront.
 class EcranAccueil extends StatelessWidget {
   const EcranAccueil({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final profil = Compte.de(context).profil;
+    if (profil == null) return const Scaffold();
     final textes = Theme.of(context).textTheme;
+    void ouvrir(Widget ecran) =>
+        Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ecran));
     return Scaffold(
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
           children: [
-            Text('Bonjour', style: textes.headlineMedium),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Bonjour, ${profil.prenom}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: textes.headlineMedium,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                IconButton(
+                  tooltip: 'Mon profil',
+                  onPressed: () => ouvrir(const EcranProfil()),
+                  style: IconButton.styleFrom(
+                    backgroundColor: Couleurs.vert,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size.square(48),
+                  ),
+                  icon: const Icon(Icons.person_outline),
+                ),
+              ],
+            ),
             const SizedBox(height: 20),
             Panneau(
               couleur: Couleurs.vert,
@@ -36,93 +63,36 @@ class EcranAccueil extends StatelessWidget {
                       backgroundColor: Colors.white,
                       foregroundColor: Couleurs.vertFonce,
                     ),
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute<void>(
-                        builder: (_) => const EcranCarteVille(),
-                      ),
-                    ),
+                    onPressed: () => ouvrir(const EcranCarteVille()),
                     child: const Text('Ouvrir la carte'),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 14),
-            const EtatServeur(),
+            if (!profil.consentementGps) ...[
+              const SizedBox(height: 14),
+              Panneau(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Position non autorisée', style: textes.titleMedium),
+                    Text(
+                      'Sans elle, pas de calcul de tournée, de guidage ni de '
+                      'signalement.',
+                      style: textes.bodyMedium,
+                    ),
+                    TextButton(
+                      style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                      onPressed: () => ouvrir(const EcranProfil()),
+                      child: const Text('L’autoriser dans mon profil'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ],
         ),
       ),
     );
   }
-}
-
-/// Dit si le serveur répond, avec de quoi réessayer.
-class EtatServeur extends StatefulWidget {
-  const EtatServeur({super.key});
-
-  @override
-  State<EtatServeur> createState() => _EtatServeurState();
-}
-
-class _EtatServeurState extends State<EtatServeur> {
-  late Future<void> _essai = Api.de(context).verifierSante();
-
-  @override
-  Widget build(BuildContext context) => FutureBuilder(
-    future: _essai,
-    builder: (context, etat) {
-      final attente = etat.connectionState != ConnectionState.done;
-      final erreur = attente ? null : etat.error;
-      final (titre, detail) = switch (erreur) {
-        _ when attente => ('Connexion au serveur', 'Un instant…'),
-        null => ('Serveur joint', 'Tout est prêt.'),
-        ErreurApi(:final message) => ('Serveur injoignable', message),
-        _ => ('Serveur injoignable', 'Une erreur est survenue.'),
-      };
-      final couleur = erreur == null ? Couleurs.vert : Couleurs.alerte;
-      final textes = Theme.of(context).textTheme;
-      return Panneau(
-        child: Row(
-          children: [
-            CircleAvatar(
-              radius: 23,
-              backgroundColor: erreur == null
-                  ? Couleurs.vertPale
-                  : Couleurs.alertePale,
-              child: attente
-                  ? const SizedBox.square(
-                      dimension: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2.5),
-                    )
-                  : Icon(
-                      erreur == null ? Icons.check : Icons.cloud_off,
-                      color: couleur,
-                    ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Semantics(
-                liveRegion: true,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(titre, style: textes.titleMedium),
-                    Text(detail, style: textes.bodyMedium),
-                    if (erreur != null)
-                      TextButton(
-                        style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                        onPressed: () => setState(() {
-                          _essai = Api.de(context).verifierSante();
-                        }),
-                        child: const Text('Réessayer'),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    },
-  );
 }

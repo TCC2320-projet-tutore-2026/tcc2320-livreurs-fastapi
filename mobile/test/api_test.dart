@@ -140,7 +140,7 @@ void main() {
   test('sans réseau, le message dit quoi faire', () async {
     final api = _api((_) async => throw http.ClientException('refusée'));
     await expectLater(
-      api.verifierSante(),
+      api.envoyer('GET', '/sante'),
       _erreur('hors_connexion', message: contains('Vérifiez votre réseau')),
     );
   });
@@ -156,10 +156,13 @@ void main() {
   test('une page web à la place du JSON reste une erreur lisible', () async {
     for (final statut in [200, 502]) {
       final api = _api((_) async => http.Response('<html></html>', statut));
-      await expectLater(api.verifierSante(), _erreur('reponse_illisible'));
+      await expectLater(
+        api.envoyer('GET', '/sante'),
+        _erreur('reponse_illisible'),
+      );
     }
     final api = _api((_) async => _json({'detail': 'Not Found'}, 404));
-    await expectLater(api.verifierSante(), _erreur('erreur'));
+    await expectLater(api.envoyer('GET', '/sante'), _erreur('erreur'));
   });
 
   test('une erreur ne montre pas son message dans le journal', () {

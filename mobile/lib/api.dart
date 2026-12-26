@@ -2,10 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
-import 'package:material_ui/material_ui.dart';
+
+import 'coffre.dart';
 
 /// Erreur prête à montrer : le message est toujours en français.
 class ErreurApi implements Exception {
@@ -39,7 +38,6 @@ class Api {
       _adresse = Uri.parse(adresse ?? adresseParDefaut());
 
   static const _cleJeton = 'jeton';
-  static const _coffre = FlutterSecureStorage();
 
   final http.Client _client;
   final Uri _adresse;
@@ -48,8 +46,8 @@ class Api {
   /// Change quand le livreur se connecte, se déconnecte ou perd sa session.
   final connecte = ValueNotifier(false);
 
-  static Api de(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<FournisseurApi>()!.api;
+  /// Message du serveur quand le compte est suspendu, `null` sinon (EF1.5).
+  final suspension = ValueNotifier<String?>(null);
 
   static String adresseParDefaut() {
     const choisie = String.fromEnvironment('API_URL');
@@ -69,37 +67,22 @@ class Api {
 
   /// Relit le jeton gardé dans le téléphone. À appeler une fois, au démarrage.
   Future<void> demarrer() async {
-    try {
-      _jeton = await _coffre.read(key: _cleJeton);
-    } on PlatformException {
-      // Coffre illisible, par exemple après une restauration du téléphone.
-      await _effacerDuCoffre();
-    }
+    _jeton = await Coffre.lire(_cleJeton);
     connecte.value = _jeton != null;
   }
 
   Future<void> garderJeton(String jeton) async {
     _jeton = jeton;
-    try {
-      await _coffre.write(key: _cleJeton, value: jeton);
-    } on PlatformException {
-      // Le livreur reste connecté jusqu'à la fermeture de l'application.
-    }
+    suspension.value = null;
     connecte.value = true;
+    await Coffre.ecrire(_cleJeton, jeton);
   }
 
   Future<void> oublierJeton() async {
     _jeton = null;
+    suspension.value = null;
     connecte.value = false;
-    await _effacerDuCoffre();
-  }
-
-  Future<void> _effacerDuCoffre() async {
-    try {
-      await _coffre.delete(key: _cleJeton);
-    } on PlatformException {
-      // Rien de plus à faire : le jeton n'est déjà plus utilisé.
-    }
+    await Coffre.effacer(_cleJeton);
   }
 
   /// Envoie une demande et rend le JSON reçu, ou `null` si la réponse est vide.
@@ -147,18 +130,19 @@ class Api {
       );
     }
 
+    // Une réponse à un ancien jeton ne dit rien de la session actuelle.
+    final sessionActuelle = jeton != null && jeton == _jeton;
     if (reponse.statusCode >= 200 && reponse.statusCode < 300) {
+      if (sessionActuelle) suspension.value = null;
       return reponse.bodyBytes.isEmpty ? null : _lire(reponse);
     }
-    // Session expirée ou fermée, sauf si un nouveau jeton est arrivé entre-temps.
-    if (reponse.statusCode == 401 && jeton != null && jeton == _jeton) {
-      await oublierJeton();
+    final erreur = _erreur(reponse);
+    if (sessionActuelle && erreur.statut == 401) await oublierJeton();
+    if (sessionActuelle && erreur.code == 'compte_suspendu') {
+      suspension.value = erreur.message;
     }
-    throw _erreur(reponse);
+    throw erreur;
   }
-
-  /// Vérifie que l'API répond et qu'elle joint sa base.
-  Future<void> verifierSante() => envoyer('GET', '/sante');
 
   Object? _lire(http.Response reponse) {
     try {
@@ -193,14 +177,4 @@ class Api {
       statut: reponse.statusCode,
     );
   }
-}
-
-/// Donne la même [Api] à tous les écrans : `Api.de(context)`.
-class FournisseurApi extends InheritedWidget {
-  const FournisseurApi({super.key, required this.api, required super.child});
-
-  final Api api;
-
-  @override
-  bool updateShouldNotify(FournisseurApi ancien) => api != ancien.api;
 }

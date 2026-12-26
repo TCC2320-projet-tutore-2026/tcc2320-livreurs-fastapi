@@ -12,6 +12,7 @@ abstract final class Couleurs {
 
   /// Réservé à ce qui ne va pas, toujours avec un mot.
   static const alerte = Color(0xFFC2410C);
+  static const alerteFonce = Color(0xFF9A3412);
   static const alertePale = Color(0xFFFCECE4);
 }
 
@@ -64,6 +65,16 @@ ThemeData construireTheme() {
         color: Couleurs.discret,
       ),
     ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: Couleurs.encre,
+      contentTextStyle: texteBouton.copyWith(fontSize: 15, color: Colors.white),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    ),
+    bottomSheetTheme: const BottomSheetThemeData(
+      backgroundColor: Colors.white,
+      showDragHandle: true,
+    ),
     dialogTheme: DialogThemeData(
       backgroundColor: Colors.white,
       titleTextStyle: texteBouton.copyWith(fontSize: 20, color: Couleurs.encre),
@@ -79,6 +90,8 @@ ThemeData construireTheme() {
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
+        // Le vert courant manque de contraste sur le fond gris.
+        foregroundColor: Couleurs.vertFonce,
         minimumSize: const Size(48, 48),
         textStyle: texteBouton.copyWith(fontSize: 16),
       ),

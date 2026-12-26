@@ -45,6 +45,43 @@ class BoutonRond extends StatelessWidget {
   );
 }
 
+/// Titre d'un écran, avec le retour quand il y en a un.
+class EnTete extends StatelessWidget {
+  const EnTete(this.titre, {super.key});
+
+  final String titre;
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    bottom: false,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+      child: Row(
+        children: [
+          BoutonRond(
+            icone: Icons.arrow_back_ios_new,
+            nom: 'Retour',
+            action: () => Navigator.maybePop(context),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(titre, style: Theme.of(context).textTheme.titleLarge),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Message court en bas de l'écran.
+void annoncer(BuildContext context, String message) =>
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+
 /// Le motif de l'application : un trajet qui se dessine, puis ses arrêts.
 class Trajet extends StatefulWidget {
   const Trajet({super.key, this.hauteur = 150});
