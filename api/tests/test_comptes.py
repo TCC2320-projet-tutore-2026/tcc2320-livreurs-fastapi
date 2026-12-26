@@ -29,7 +29,13 @@ COMPTE: dict[str, Any] = {
 IDENTIFIANTS = {"email": COMPTE["email"], "motDePasse": COMPTE["motDePasse"]}
 
 # Seules routes ouvertes sans connexion (EF1.1).
-ROUTES_OUVERTES = {("get", "/sante"), ("post", "/inscription"), ("post", "/connexion")}
+ROUTES_OUVERTES = {
+    ("get", "/sante"),
+    ("post", "/inscription"),
+    ("post", "/connexion"),
+    ("post", "/mot-de-passe/code"),
+    ("post", "/mot-de-passe"),
+}
 
 
 @pytest.fixture
