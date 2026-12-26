@@ -23,7 +23,13 @@ class Base(DeclarativeBase):
 
 
 def creer_moteur(url: str) -> Engine:
-    return create_engine(url, pool_pre_ping=True, connect_args={"connect_timeout": 5})
+    return create_engine(
+        url,
+        pool_pre_ping=True,
+        connect_args={"connect_timeout": 5},
+        # Sans cela, une erreur écrirait emails et positions dans le journal.
+        hide_parameters=True,
+    )
 
 
 @lru_cache

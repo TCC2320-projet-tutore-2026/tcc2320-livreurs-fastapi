@@ -1,13 +1,14 @@
 """Toutes les erreurs de l'API sortent au même format, avec un message en français."""
 
 import logging
+from traceback import format_tb
 from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import DBAPIError, OperationalError
 from starlette.exceptions import HTTPException
 
 journal = logging.getLogger(__name__)
@@ -47,6 +48,8 @@ ERREURS_HTTP = {
     404: ("introuvable", "Cette ressource n'existe pas."),
     405: ("methode_refusee", "Cette opération n'est pas possible ici."),
 }
+
+ERREUR_INTERNE = "Une erreur est survenue. Réessayez plus tard."
 
 MESSAGES_VALIDATION = {
     "missing": "Ce champ est obligatoire.",
@@ -118,9 +121,18 @@ def installer_gestion_erreurs(app: FastAPI) -> None:
             503, "base_indisponible", "Le service est momentanément indisponible."
         )
 
+    @app.exception_handler(DBAPIError)
+    def erreur_de_la_base(_: Request, erreur: DBAPIError) -> JSONResponse:
+        # Le message de PostgreSQL cite la valeur refusée : un email, une position...
+        # On garde l'endroit de l'erreur et sa nature, pas son message.
+        journal.error(
+            "Erreur de la base : %s\n%s",
+            type(erreur.orig).__name__,
+            "".join(format_tb(erreur.__traceback__)),
+        )
+        return _repondre(500, "erreur_interne", ERREUR_INTERNE)
+
     @app.exception_handler(Exception)
     def erreur_imprevue(_: Request, __: Exception) -> JSONResponse:
         # Le serveur écrit lui-même la trace complète dans son journal.
-        return _repondre(
-            500, "erreur_interne", "Une erreur est survenue. Réessayez plus tard."
-        )
+        return _repondre(500, "erreur_interne", ERREUR_INTERNE)

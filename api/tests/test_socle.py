@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from uuid import uuid4
 
 import pytest
 from alembic import command
@@ -9,7 +10,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.base import creer_moteur, obtenir_moteur, obtenir_session
+from app.base import SessionBase, creer_moteur, obtenir_moteur, obtenir_session
 from app.configuration import Configuration
 from app.erreurs import ErreurApi
 from main import app
@@ -43,6 +44,17 @@ def routes_exemple() -> Iterator[None]:
     @routeur.get("/exemple/imprevue")
     def imprevue() -> None:
         raise RuntimeError("détail secret")
+
+    @routeur.get("/exemple/base")
+    def base(session: SessionBase) -> None:
+        livreur = {"nom": "Kossi", "email": "kossi@exemple.tg", "hachage": "x"}
+        requete = text(
+            "INSERT INTO livreur (id, nom, email, mot_de_passe_hache, engin,"
+            " statut_compte, consentement_gps)"
+            " VALUES (:id, :nom, :email, :hachage, 'MOTO', 'ACTIF', false)"
+        )
+        for _ in range(2):
+            session.execute(requete, {"id": uuid4(), **livreur})
 
     routes = list(app.router.routes)
     app.include_router(routeur)
@@ -124,6 +136,17 @@ def test_erreurs_prevue_et_imprevue(client: TestClient, routes_exemple: None) ->
     assert reponse.status_code == 500
     assert reponse.json()["code"] == "erreur_interne"
     assert "secret" not in reponse.text
+
+
+def test_une_erreur_de_la_base_ne_montre_pas_les_valeurs(
+    client: TestClient, routes_exemple: None, caplog: pytest.LogCaptureFixture
+) -> None:
+    reponse = client.get("/exemple/base")
+    assert reponse.status_code == 500
+    assert reponse.json()["code"] == "erreur_interne"
+    assert "UniqueViolation" in caplog.text
+    assert "test_socle.py" in caplog.text
+    assert "kossi@exemple.tg" not in caplog.text
 
 
 def test_configuration_absente_ne_montre_rien(monkeypatch: pytest.MonkeyPatch) -> None:

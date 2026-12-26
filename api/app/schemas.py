@@ -19,6 +19,8 @@ class Schema(BaseModel):
         populate_by_name=True,
         from_attributes=True,
         extra="forbid",
+        # La donnée refusée ne doit pas finir dans le journal.
+        hide_input_in_errors=True,
     )
 
 
