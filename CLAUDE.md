@@ -60,6 +60,7 @@ cd web
 pnpm install
 pnpm dev
 pnpm lint
+pnpm test
 pnpm build        # vérifie aussi les types
 
 # Mobile
@@ -119,7 +120,9 @@ Points que les documents laissent ouverts ou contradictoires.
 - Les sessions des administrateurs ont leur propre table et durent 12 heures, sans prolongation. Un jeton de livreur n'ouvre aucune route `/administration`, et l'inverse non plus.
 - Les comptes repérés sont tous ceux qui ont au moins un signalement `CONTREDIT`, plus les comptes suspendus. La position du livreur n'est pas montrée, seulement la rue.
 - Paramètres : l'API est plus stricte que la base (`seuilValidation` de 2 à 20, car RG3 veut plusieurs livreurs). Un nouveau seuil s'applique au prochain signalement reçu, sans relire les anciens. `ecartMaxMetres` parvient au téléphone avec la tournée en cours.
-- Statistiques (`app/statistiques.py`) : un livreur est actif s'il a commencé une tournée ou envoyé un signalement. L'écart entre fin prévue et fin réelle est une médiane, calculée sur le dernier itinéraire ; `medianParArretMin` est ce qu'il faudrait ajouter à `dureeArretMin`.
+- **Comptes administrateurs** (`app/routes/administrateurs.py`) : le premier se crée par la commande, les suivants depuis la page web par un administrateur connecté. La personne invitée reçoit un code valable 24 heures et choisit elle-même son mot de passe ; `motDePasseHache` est vide en attendant. Tous ont les mêmes droits, et nul ne peut se retirer soi-même. `app/codes.py` sert aux codes des livreurs et des administrateurs.
+- Le navigateur n'a accès à l'API que depuis `WEB_URL` (`http://localhost:5173` par défaut).
+- Statistiques (`app/statistiques.py`) : quatre périodes, en jours ou en mois entiers. Un livreur est actif s'il a commencé une tournée ou envoyé un signalement. L'écart entre fin prévue et fin réelle est une médiane, calculée sur le dernier itinéraire ; `medianParArretMin` est ce qu'il faudrait ajouter à `dureeArretMin`.
 
 ### Ce qu'on sait de Valhalla
 
@@ -148,7 +151,7 @@ Chaque classe donne une table, sauf `MoteurOptimisation`, qui ne conserve rien. 
 - `PlageEmbouteillage` (route) : jour, heureDebut, heureFin
 - `Signalement` (livreur, route) : type, enginConcerne, latitude, longitude, horodatage, statut, valideLe
 - `Parametres` : voir le tableau plus bas
-- `CodeOtp` (livreur) : codeHache, creeLe, expireLe, utiliseLe, essais
+- `CodeOtp` (livreur ou administrateur) : codeHache, creeLe, expireLe, utiliseLe, essais
 - `SessionLivreur` (livreur) : jetonHache, expireLe
 - `SessionAdministrateur` (administrateur) : jetonHache, expireLe
 - `EchecConnexion` : emailHache, horodatage
@@ -210,7 +213,7 @@ Paramètres modifiables par l'administrateur, à lire en base et jamais en dur :
 - Sans consentement à la géolocalisation : ni calcul, ni guidage, ni signalement. Le consentement peut être retiré.
 - La position n'est envoyée au serveur que pour un calcul ou un signalement. Pas de suivi en continu.
 - Fermeture d'un compte : effacer nom et email, garder les signalements sans lien avec l'identité.
-- Un compte administrateur ne se crée par aucune route publique.
+- Un compte administrateur ne se crée par aucune route publique : il faut la commande, ou un administrateur déjà connecté.
 - Ne jamais écrire dans les journaux un mot de passe, un jeton ou une position.
 
 ## Hors périmètre V1
@@ -220,7 +223,15 @@ Ne pas ajouter : accès pour clients, commerçants ou entreprises ; autre ville 
 ## Écrans
 
 - **Mobile** : connexion et inscription, accueil, ma tournée, navigation, signalement (par-dessus la carte, quatre choix), historique. Viser des téléphones d'entrée de gamme, peu de saisie et peu de données mobiles.
-- **Web** : une seule page après connexion, trois rubriques : comptes repérés, paramètres, statistiques.
+- **Web** : une seule page après connexion, quatre rubriques : statistiques, comptes repérés, paramètres, administrateurs (la quatrième manque au dossier, décidé avec l'utilisateur).
+
+## Style
+
+Le même pour le web et le mobile, choisi par l'utilisateur. Pas encore de nom ni de logo : ne rien inventer.
+
+- Fond gris clair, cartes blanches très arrondies sans ombre, pastilles pour les menus et les choix, gros chiffres, police Urbanist.
+- Vert `#138250` (foncé `#0E6A41`, moyen `#4D9F78`, pâle `#E2F1EA`), page `#F2F2F2`, encre `#16191B`, texte discret `#63686B`, alerte `#C2410C`. Les couleurs du web sont des variables au début de `web/src/styles.css`.
+- Animations courtes et utiles, coupées si le système demande moins de mouvement. L'orange est réservé à ce qui est contredit, suspendu ou retiré, toujours avec un mot.
 
 ## Conventions de code
 
@@ -236,6 +247,7 @@ Ne pas ajouter : accès pour clients, commerçants ou entreprises ; autre ville 
 - **API, données échangées** : hériter de `Schema` (`app/schemas.py`), qui produit le camelCase et refuse les champs inconnus ; `Texte` pour tout texte saisi. Décrire les erreurs d'une route avec `responses=reponses_erreur(...)`.
 - **API** : types partout, schémas Pydantic en entrée et en sortie. La logique du moteur et de la validation reste dans des fonctions testables sans HTTP.
 - **Web** : `erasableSyntaxOnly` interdit les `enum` TypeScript, utiliser des unions de chaînes ; `verbatimModuleSyntax` impose `import type`.
+- **Web, organisation** : `src/api.ts` est le seul contact avec l'API (types, jeton gardé dans l'onglet), `src/outils.ts` les hooks (`useDonnees`, `useEnvoi`), `src/composants.tsx` les pièces communes, puis un fichier par rubrique. Pas de routeur ni de bibliothèque de graphiques. Les tests remplacent l'API par `src/tests/faux-serveur.ts`.
 - **Mobile** : les widgets Material viennent de `package:material_ui/material_ui.dart`, pas de `package:flutter/material.dart`.
 - Tests obligatoires pour le moteur d'optimisation et la validation des signalements.
 - Secrets dans `api/.env`, jamais commité ; tenir à jour `api/.env.example`.
