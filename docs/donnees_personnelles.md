@@ -1,0 +1,112 @@
+# Données personnelles
+
+Ce que l'application garde sur les personnes, pourquoi, et ce qui reste à faire avant de l'ouvrir au public. Relu le 26 décembre 2026 avec le texte officiel de la loi togolaise n° 2019-014 du 29 octobre 2019 ([Journal officiel n° 26 ter, PDF](https://www.afapdp.org/wp-content/uploads/2020/02/TOGO-JOS_29_10_2019-64E-ANNEE-N%C2%B026-TER.pdf)).
+
+Ce document a été écrit par notre groupe. Ce n'est pas l'avis d'un juriste.
+
+## Ce que nous gardons
+
+### Sur le serveur
+
+| Donnée | Pourquoi | Combien de temps |
+|---|---|---|
+| Nom | S'adresser au livreur, le reconnaître dans l'administration | Jusqu'à la fermeture du compte |
+| Email | Se connecter, recevoir un code | Jusqu'à la fermeture du compte |
+| Mot de passe, haché | Se connecter. Personne ne peut le lire | Jusqu'à la fermeture du compte |
+| Engin | Écarter les voies interdites | Sans limite |
+| Accord à la géolocalisation et sa date | Prouver l'accord | Sans limite |
+| Motif de suspension | L'expliquer au livreur | Jusqu'à la réactivation |
+| Tournées : lieux de livraison, heures, chemin calculé depuis la position du livreur, kilomètres | Guider, montrer l'historique, établir les statistiques | Sans limite |
+| Signalements : rue, position du livreur, heure | Connaître l'état des routes | Sans limite : rien ne s'efface (RG5) |
+| Session, sous forme d'empreinte | Rester connecté | 30 jours après le dernier usage ; 12 heures pour un administrateur |
+| Code par email, haché | Changer de mot de passe | 15 minutes, puis effacé à une demande suivante ; 24 heures pour une invitation |
+| Mots de passe refusés, email illisible | Bloquer les essais répétés | 15 minutes, puis effacés à la connexion suivante |
+| Nom et email des administrateurs | Ouvrir la page d'administration | Jusqu'à leur retrait |
+
+Nous ne demandons ni numéro de téléphone, ni pièce d'identité, ni aucune des données dites sensibles par la loi.
+
+### Dans le téléphone
+
+La session, le profil, la tournée en cours et les livraisons à envoyer, chiffrés. Ils s'effacent à la déconnexion ; les livraisons pas encore envoyées restent jusqu'à leur envoi, sans nom ni position. Les morceaux de carte déjà vus restent 7 jours.
+
+### La position
+
+- Elle n'est lue que si le livreur a donné son accord, éteint au départ.
+- Pendant la navigation, elle reste dans le téléphone. L'application ne la lit jamais en arrière-plan.
+- Elle ne part au serveur que pour un calcul ou un signalement, jamais en continu.
+- Le livreur peut retirer son accord à tout moment dans son profil. Le calcul, le guidage et le signalement s'arrêtent alors.
+
+### Les clients
+
+L'application ne demande rien sur eux. Un livreur pourrait écrire un nom dans le libellé d'un colis : l'application et le [guide](guide_livreur.md) lui demandent de ne pas le faire.
+
+## Qui les reçoit
+
+| Qui | Quoi |
+|---|---|
+| Les administrateurs, membres de notre groupe | Sur la page d'administration : le nom, l'email et les signalements des comptes contredits ou suspendus, et des statistiques sans nom |
+| Les autres livreurs | Rien sur la personne. Ils voient seulement les routes écartées |
+| OpenStreetMap, hors du Togo | L'adresse Internet du téléphone et la zone de carte affichée |
+| Google (Gmail), hors du Togo | L'email du livreur et le message qui contient son code |
+| Le futur hébergeur, sans doute hors du Togo | Tout ce qui est sur le serveur |
+
+Rien n'est vendu ni utilisé pour de la publicité. Valhalla tourne sur notre serveur : les positions du calcul ne sortent pas.
+
+## Les droits du livreur
+
+| Droit | Comment |
+|---|---|
+| Être informé (art. 18 et 35) | « Ce que nous faisons de vos données », avant de créer le compte et dans le profil |
+| Consentir et changer d'avis (art. 14) | L'interrupteur « Utiliser ma position » |
+| Accéder à ses données, en recevoir une copie (art. 39 et 40) | Profil et historique dans l'application ; copie complète sur demande écrite |
+| Rectifier (art. 46) | Nom et engin dans le profil ; le reste sur demande, réponse sous un mois |
+| S'opposer, faire effacer (art. 45 à 48) | « Fermer mon compte » ; le reste sur demande, réponse sous un mois |
+| Se plaindre | À l'IPDCP, l'Instance de protection des données à caractère personnel (art. 13 et 47) |
+
+### Répondre à une demande de copie
+
+Vérifier d'abord que la demande vient bien de l'adresse email du compte. Puis, dans `psql`, sur la base :
+
+```sql
+\set email 'adresse@exemple.tg'
+SELECT nom, email, engin, statut_compte, motif_suspension, consentement_gps, date_consentement
+  FROM livreur WHERE lower(email) = lower(:'email');
+SELECT t.date_creation, t.date_fin, t.engin, t.distance_parcourue_km,
+       p.libelle_repere, p.latitude, p.longitude, p.statut
+  FROM tournee t JOIN livreur l ON l.id = t.livreur_id
+  LEFT JOIN point_livraison p ON p.tournee_id = t.id
+  WHERE lower(l.email) = lower(:'email') ORDER BY t.date_creation, p.rang_passage;
+SELECT s.horodatage, s.type, r.nom_voie, s.latitude, s.longitude, s.statut
+  FROM signalement s JOIN livreur l ON l.id = s.livreur_id JOIN route r ON r.id = s.route_id
+  WHERE lower(l.email) = lower(:'email') ORDER BY s.horodatage;
+```
+
+## La sécurité
+
+- Mots de passe, codes et sessions ne sont gardés que sous une forme illisible.
+- Un livreur n'accède qu'à ses propres données. Un compte suspendu n'accède plus à rien.
+- La page d'administration a ses propres comptes, qu'aucune inscription publique ne crée.
+- Ni mot de passe, ni session, ni position dans le journal du serveur. Il contient en revanche l'adresse Internet des téléphones et les lieux cherchés.
+- La version publiée de l'application refuse une adresse de serveur sans `https`.
+
+Les contrôles faits sont dans le [rapport de tests](verification.md#sécurité).
+
+## Où nous en sommes avec la loi
+
+| Article | Ce qu'il demande | État |
+|---|---|---|
+| 6 et 10 | Déclarer l'application à l'IPDCP et attendre son récépissé, un mois au plus, renouvelable une fois | **À faire** avant la mise en service |
+| 14 | L'accord de la personne | Fait |
+| 16 | Garder le strict nécessaire, pas plus longtemps que nécessaire | **Partiel** : voir les questions 2 et 3 |
+| 18 et 35 | Informer avant de recueillir les données | Fait, sauf l'identité et l'adresse du responsable (question 1) |
+| 20 | Un contrat écrit avec l'hébergeur | **À faire** au choix de l'hébergeur |
+| 28 à 30 | Un transfert hors du Togo demande un pays qui protège assez les données et l'information préalable de l'IPDCP, qui rend un avis ; sinon, son autorisation | **À faire**, pour l'hébergeur, Google et OpenStreetMap |
+| 39 à 48 | Accès, rectification, opposition, effacement | Fait dans l'application ou sur demande |
+| 51 | Un engagement écrit de chaque personne qui accède aux données | **À faire** : à signer par les administrateurs |
+| 52 | Protéger les données, les sauvegarder, savoir qui y a accédé | **Partiel** : la base ne note pas quel administrateur a consulté ou suspendu un compte. La sauvegarde quotidienne attend l'hébergement |
+
+## Questions à trancher par le groupe
+
+1. **Qui est responsable ?** La loi demande un nom et une adresse où écrire. À ajouter à l'écran « Vos données » avant la publication.
+2. **Que deviennent les tournées d'un compte fermé ?** Aujourd'hui elles restent, sans nom, avec leurs lieux et leur chemin. Un trajet qui part toujours du même endroit peut faire deviner une personne. Nous conseillons d'effacer les lieux et les chemins, et de ne garder que les chiffres utiles aux statistiques.
+3. **Combien de temps garder les anciennes tournées d'un compte ouvert, et un compte qui ne sert plus ?** Aucune limite aujourd'hui.

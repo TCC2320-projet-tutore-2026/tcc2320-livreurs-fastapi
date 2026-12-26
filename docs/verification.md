@@ -1,11 +1,26 @@
-# Vérification des exigences
+# Rapport de tests et de validation
 
-Chaque exigence du cahier des charges, avec la preuve qu'elle est remplie. Fait à l'étape 19, le 26 décembre 2026.
+## En bref
+
+| | |
+|---|---|
+| Exigences du cahier des charges | 38 sur 38 ont une preuve. EF8.1 et EF9.4 attendent l'hébergement pour être complètes |
+| Règles de gestion | 11 sur 11 |
+| Tests automatiques | 478, tous réussis : 342 pour l'API, 118 pour l'application, 18 pour la page web |
+| Bugs trouvés pendant la validation | 3, tous corrigés |
+| Pas encore vérifié | L'usage sur un vrai téléphone et dans la rue, et la version Android publiée |
+
+Fait le 26 décembre 2026, sur un PC Windows 11 avec PostgreSQL 18, Valhalla 3.9.3 et la carte OpenStreetMap du Togo.
+
+## Comment nous avons testé
 
 - **Tests de l'API** : `api/tests/`, cités `fichier::test`.
 - **Tests du mobile** : `mobile/test/`, cités par leur nom entre guillemets.
 - **Tests du web** : `web/src/tests/`.
 - **Scénario** : la démonstration (`python -m app.demonstration`), jouée dans deux applications de livreurs et la page d'administration ouvertes en même temps, avec les vraies rues de Lomé.
+- **À la main** : chaque écran dans Chrome ; la position, la navigation et le mode avion aussi dans l'émulateur Android.
+
+Pour relancer les tests : [documentation technique](documentation_technique.md#vérifier-linstallation).
 
 ## Exigences fonctionnelles
 
@@ -14,7 +29,7 @@ Chaque exigence du cahier des charges, avec la preuve qu'elle est remplie. Fait 
 | EF1.1 | Rien sans compte | `test_comptes::test_toutes_les_autres_routes_sont_fermees` ; les 28 routes fermées de l'API essayées sans jeton et avec un faux jeton répondent 401 |
 | EF1.2 | Inscription, connexion, profil | `test_comptes::test_inscription`, `test_comptes::test_modifier_le_profil`, « avec la position, puis réouverture déjà connecté » |
 | EF1.3 | Engin déclaré et modifiable | `test_comptes::test_modifier_le_profil`, « changer de nom et d’engin », « changer d’engin demande un nouveau calcul » |
-| EF1.4 | Consentement explicite | `test_comptes::test_retirer_puis_redonner_le_consentement`, « le refus du téléphone n’est pas pris pour un accord », « sans accord, rien n’est lu ni envoyé » |
+| EF1.4 | Consentement explicite et information sur les données | `test_comptes::test_retirer_puis_redonner_le_consentement`, « le refus du téléphone n’est pas pris pour un accord », « sans accord, rien n’est lu ni envoyé », « les écrans sans compte tiennent » |
 | EF1.5 | Compte suspendu bloqué | `test_comptes::test_compte_suspendu`, « en cours d’usage, tout est bloqué jusqu’à la levée », scénario |
 | EF2.1 | Point saisi par lieu ou sur la carte | `test_lieux::test_recherche`, « dix colis à la suite, puis leur ordre », « en touchant la carte, avec le nom de la rue » |
 | EF2.2 | Urgent ou non | `test_tournees::test_priorite_par_defaut`, « un geste sur « Urgent », puis un nouveau calcul » |
@@ -101,3 +116,14 @@ Pendant ces calculs, les autres demandes répondent toujours en moins de 0,4 s.
 
 1. **En voiture, aucun calcul possible à partir de 20 colis.** Valhalla accepte par défaut moins d'arrêts en voiture qu'à moto. Corrigé dans `valhalla/reglages.json`, avec `test_carte_reelle::test_tournee_pleine`.
 2. **Une erreur de la base écrivait des emails ou des positions dans le journal du serveur.** Corrigé dans `app/base.py` et `app/erreurs.py`.
+3. **Dans la démonstration, le détail d'une ancienne tournée ne s'ouvrait jamais.** Ses données inventées étaient incomplètes. Corrigé dans `app/demonstration.py`, avec `test_demonstration::test_donnees_de_demonstration`.
+
+## Ce qui reste à vérifier
+
+| Quoi | Pourquoi |
+|---|---|
+| Une vraie tournée dans Lomé, à moto et en voiture | Il faut un téléphone Android. À vérifier surtout : la précision du GPS, la lecture au soleil, la batterie et les données mobiles consommées |
+| La version publiée pour Android | Sa construction demande plus de mémoire que le PC n'en avait de libre |
+| Les temps de trajet et la durée d'un arrêt | Valeurs de départ, à comparer avec de vraies tournées. La page d'administration calcule l'écart |
+| L'avis de vrais livreurs | Aucun ne l'a encore essayée |
+| Le serveur chez un hébergeur | Il n'est pas encore choisi : vitesse, sauvegarde quotidienne et envoi des emails sont à revoir |

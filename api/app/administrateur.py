@@ -2,7 +2,7 @@
 
     python -m app.administrateur
 
-Seul moyen d'en créer un : aucune route de l'API ne le permet.
+Pour le premier compte. Les suivants sont invités depuis la page d'administration.
 """
 
 import sys

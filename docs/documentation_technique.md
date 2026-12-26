@@ -1,0 +1,476 @@
+# Documentation technique
+
+1. [Vue d'ensemble](#1-vue-densemble)
+2. [Installation](#2-installation)
+3. [Organisation du code](#3-organisation-du-code)
+4. [Base de données](#4-base-de-données)
+5. [API](#5-api)
+6. [Comptes et accès](#6-comptes-et-accès)
+7. [Calcul d'une tournée](#7-calcul-dune-tournée)
+8. [Validation des signalements](#8-validation-des-signalements)
+9. [Application du livreur](#9-application-du-livreur)
+10. [Page d'administration](#10-page-dadministration)
+11. [Entretien](#11-entretien)
+12. [En cas de problème](#12-en-cas-de-problème)
+
+## 1. Vue d'ensemble
+
+Le livreur saisit ses colis. Le serveur calcule l'ordre de passage et le chemin, colis urgents d'abord. Les routes signalées par plusieurs livreurs sont ensuite évitées pour tous.
+
+```mermaid
+flowchart LR
+    M["Application du livreur<br>Flutter, Android"] <--> A["API<br>Python, FastAPI"]
+    W["Page d'administration<br>React"] <--> A
+    A <--> B[("PostgreSQL")]
+    A --> V["Valhalla<br>temps et chemins"]
+    A --> G["Gmail<br>codes par email"]
+    M --> O["OpenStreetMap<br>fond de carte"]
+```
+
+- L'application et la page web ne parlent qu'à l'API, jamais à la base.
+- Le calcul se fait toujours sur le serveur. Le téléphone suit le chemin et demande un nouveau calcul si le livreur s'en écarte.
+- Les rues et les lieux de Lomé viennent d'OpenStreetMap. Valhalla et notre base partent du même fichier de carte.
+
+Tout tourne pour l'instant sur un PC. L'hébergement n'est pas encore choisi.
+
+## 2. Installation
+
+Compter une petite heure, surtout en téléchargements. Les commandes sont pour PowerShell, sous Windows.
+
+### Ce qu'il faut avoir
+
+| Programme | Pour |
+|---|---|
+| Git | Récupérer le projet |
+| Python 3.14 | L'API |
+| PostgreSQL 18 | La base de données. Retenir le mot de passe choisi pendant l'installation |
+| Docker Desktop | Valhalla |
+| Node.js 24 et pnpm (`npm install -g pnpm`) | La page d'administration |
+| Flutter 3.50 et Chrome | L'application du livreur |
+| Android Studio | Seulement pour l'essayer sur Android |
+
+### Étape 1. Récupérer le projet
+
+```powershell
+git clone https://github.com/TCC2320-projet-tutore-2026/tcc2320-livreurs.git
+cd tcc2320-livreurs
+```
+
+### Étape 2. La carte et Valhalla
+
+Lancer Docker Desktop, puis, depuis la racine du projet :
+
+```powershell
+mkdir valhalla\donnees
+curl.exe -L -o valhalla\donnees\togo-latest.osm.pbf https://download.geofabrik.de/africa/togo-latest.osm.pbf
+docker compose up -d
+```
+
+Attendre que http://localhost:8002/status réponde, environ une minute la première fois.
+
+### Étape 3. La base
+
+Le mot de passe PostgreSQL est demandé à chaque commande.
+
+```powershell
+& "C:\Program Files\PostgreSQL\18\bin\createdb.exe" -U postgres tcc2320
+& "C:\Program Files\PostgreSQL\18\bin\createdb.exe" -U postgres tcc2320_test
+```
+
+### Étape 4. L'API
+
+```powershell
+cd api
+copy .env.example .env
+notepad .env
+```
+
+Dans `.env`, remplacer `MOT_DE_PASSE` par celui de PostgreSQL, aux deux endroits. Le compte Gmail ne sert qu'à envoyer les codes par email : on peut laisser les valeurs d'exemple pour un premier essai.
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+alembic upgrade head          # crée les tables
+python -m app.chargement      # charge les rues et les lieux, 20 secondes
+python -m app.administrateur  # crée le premier administrateur
+fastapi dev main.py
+```
+
+Le mot de passe de l'administrateur ne s'affiche pas pendant la saisie : c'est normal.
+
+http://127.0.0.1:8000/sante doit répondre que tout va bien. Laisser cette fenêtre ouverte.
+
+Pour voir tout de suite l'application avec huit livreurs inventés, remplacer la dernière commande par `python -m app.demonstration`. Elle affiche les comptes à utiliser.
+
+### Étape 5. L'application du livreur
+
+Dans une autre fenêtre, depuis la racine :
+
+```powershell
+cd mobile
+flutter pub get
+flutter run -d chrome --web-port 5174
+```
+
+Garder ce port, l'API refuse les autres. Sur Android : `flutter run`, une fois l'émulateur lancé. Un vrai téléphone ne trouve pas seul l'API du PC ; cet essai reste à faire.
+
+### Étape 6. La page d'administration
+
+Dans une autre fenêtre, depuis la racine :
+
+```powershell
+cd web
+pnpm install
+pnpm dev
+```
+
+Ouvrir http://localhost:5173 et se connecter avec l'administrateur créé à l'étape 4.
+
+### Vérifier l'installation
+
+| Partie | Commandes | Résultat attendu |
+|---|---|---|
+| `api/` | `pytest` | Tous les tests passent. Ceux de `test_carte_reelle.py` s'ignorent si Valhalla est éteint |
+| `mobile/` | `flutter analyze`, `flutter test` | Aucun problème, tous les tests passent |
+| `web/` | `pnpm lint`, `pnpm test`, `pnpm build` | Aucune erreur |
+
+## 3. Organisation du code
+
+```
+api/        API : comptes, signalements, calcul des tournées
+  app/        le code ; app/routes/ contient une partie de l'API par fichier
+  tests/      les tests
+  migrations/ les changements successifs de la base
+mobile/     Application du livreur
+  lib/        le code ; lib/ecrans/ contient un fichier par écran
+  test/       les tests
+web/        Page d'administration : src/ contient un fichier par rubrique
+valhalla/   Réglages du calcul de chemin
+docs/       Documentation
+```
+
+Dans l'API, les fichiers à connaître :
+
+| Fichier | Rôle |
+|---|---|
+| `main.py` | Assemble l'application |
+| `app/modeles.py` | Les tables |
+| `app/moteur.py` | Choix de l'ordre de passage |
+| `app/validation.py` | Décompte des signalements |
+| `app/carte.py` | Seul contact avec Valhalla |
+| `app/securite.py` | Mots de passe, sessions, droits d'accès |
+| `app/courriels.py` | Envoi des emails |
+| `app/chargement.py` | Lecture de la carte |
+
+Les conventions de code et les décisions du projet sont dans [CLAUDE.md](../CLAUDE.md), à la racine.
+
+## 4. Base de données
+
+```mermaid
+erDiagram
+    LIVREUR ||--o{ TOURNEE : realise
+    LIVREUR ||--o{ SIGNALEMENT : publie
+    LIVREUR ||--o{ SESSION_LIVREUR : ouvre
+    LIVREUR |o--o{ CODE_OTP : recoit
+    ADMINISTRATEUR |o--o{ CODE_OTP : recoit
+    ADMINISTRATEUR ||--o{ SESSION_ADMINISTRATEUR : ouvre
+    TOURNEE ||--o{ POINT_LIVRAISON : contient
+    TOURNEE ||--o| ITINERAIRE : suit
+    SIGNALEMENT }o--|| ROUTE : concerne
+    ROUTE ||--o{ PLAGE_EMBOUTEILLAGE : connait
+    LIVREUR {
+        uuid id PK
+        text nom "vide si compte fermé"
+        text email "vide si compte fermé"
+        text mot_de_passe_hache "vide si compte fermé"
+        text engin "MOTO, VOITURE"
+        text statut_compte "ACTIF, SUSPENDU"
+        text motif_suspension
+        bool consentement_gps
+        date date_consentement
+        date date_fermeture
+    }
+    TOURNEE {
+        uuid id PK
+        uuid livreur_id FK
+        date date_creation
+        date date_fin
+        text statut "EN_PREPARATION, EN_COURS, ARCHIVEE"
+        text engin
+        float distance_parcourue_km
+    }
+    POINT_LIVRAISON {
+        uuid id PK
+        uuid tournee_id FK
+        text libelle_repere
+        float latitude
+        float longitude
+        text priorite "URGENT, NON_URGENT"
+        int rang_passage
+        text acces "NORMAL, ROUTE_DEGRADEE, INACCESSIBLE"
+        text statut "A_LIVRER, LIVRE, CLIENT_ABSENT"
+        date ajoute_le
+    }
+    ITINERAIRE {
+        uuid id PK
+        uuid tournee_id FK
+        date calcule_le
+        json trace_geo_json
+        float distance_km
+        int duree_min
+    }
+    SIGNALEMENT {
+        uuid id PK
+        uuid livreur_id FK
+        uuid route_id FK
+        text type "ROUTE_DEGRADEE, EMBOUTEILLAGE, VOIE_INTERDITE, ROUTE_PRATICABLE"
+        text engin_concerne
+        float latitude
+        float longitude
+        date horodatage
+        text statut "EN_ATTENTE, VALIDE, LEVE, CONTREDIT"
+        date valide_le
+    }
+    ROUTE {
+        uuid id PK
+        text identifiant_externe
+        text nom_voie
+        json trace_geo_json
+        text etat "PRATICABLE, DEGRADEE"
+        bool interdite_moto
+        bool interdite_voiture
+    }
+    PLAGE_EMBOUTEILLAGE {
+        uuid id PK
+        uuid route_id FK
+        text jour
+        time heure_debut
+        time heure_fin
+    }
+    ADMINISTRATEUR {
+        uuid id PK
+        text nom
+        text email
+        text mot_de_passe_hache "vide tant que invité"
+    }
+    CODE_OTP {
+        uuid id PK
+        uuid livreur_id FK "ou administrateur_id"
+        uuid administrateur_id FK
+        text code_hache
+        date cree_le
+        date expire_le
+        date utilise_le
+        int essais
+    }
+    SESSION_LIVREUR {
+        text jeton_hache PK
+        uuid livreur_id FK
+        date expire_le
+    }
+    SESSION_ADMINISTRATEUR {
+        text jeton_hache PK
+        uuid administrateur_id FK
+        date expire_le
+    }
+```
+
+Trois tables n'ont pas de lien avec les autres :
+
+- `parametres` : une seule ligne, les réglages de la [page d'administration](#10-page-dadministration) ;
+- `lieu_repere` : les lieux nommés de Lomé, pour la recherche ;
+- `echec_connexion` : les mots de passe refusés, pour limiter les essais. L'email n'y est pas lisible.
+
+**Une route** est une rue d'OpenStreetMap, coupée à un carrefour tous les 500 m environ si elle est longue.
+
+La base refuse elle-même, sans compter sur le code :
+
+- deux comptes avec le même email ;
+- deux tournées non terminées pour un livreur ;
+- deux itinéraires pour une tournée ;
+- une voie interdite sans engin ;
+- la suppression d'un signalement ;
+- un compte fermé qui garderait un nom, un email ou un mot de passe.
+
+## 5. API
+
+La description complète, avec les données échangées et un bouton d'essai, est sur http://127.0.0.1:8000/docs quand l'API tourne.
+
+**Règles communes**
+
+- Les données sont en JSON, avec des noms en `camelCase`. Les dates sont en UTC, qui est aussi l'heure de Lomé.
+- La connexion donne un jeton, à joindre ensuite à chaque demande : `Authorization: Bearer <jeton>`.
+- Une erreur a toujours la même forme : `{ "code": "...", "message": "...", "champs": [...] }`, avec un message en français.
+- Ce qui appartient à un autre livreur répond 404, comme si cela n'existait pas.
+
+| Erreur | Sens |
+|---|---|
+| 400 | Code reçu par email faux ou expiré |
+| 401 | Pas connecté, ou session finie |
+| 403 | Compte suspendu, ou position non autorisée |
+| 404 | Introuvable |
+| 409 | La demande contredit l'état actuel, par exemple une tournée modifiée pendant le calcul |
+| 422 | Donnée absente ou invalide, ou point hors de Lomé |
+| 429 | Trop d'essais |
+| 503 | Service cartographique en panne |
+
+### Comptes
+
+| Demande | Effet |
+|---|---|
+| `POST /inscription` | Crée un compte et connecte |
+| `POST /connexion`, `POST /deconnexion` | Ouvre ou ferme la session |
+| `GET /moi`, `PUT /moi` | Lit ou change le nom et l'engin |
+| `PUT /moi/consentement` | Donne ou retire l'accord à la géolocalisation |
+| `POST /moi/fermeture` | Ferme le compte et efface l'identité |
+| `POST /mot-de-passe/code` | Envoie un code par email |
+| `POST /mot-de-passe` | Change le mot de passe avec ce code |
+
+### Tournées
+
+| Demande | Effet |
+|---|---|
+| `POST /tournees` | Ouvre une tournée |
+| `GET /tournees` | Historique et totaux, par pages de 20 |
+| `GET /tournees/en-cours` | La tournée non terminée |
+| `GET /tournees/{id}` | Une tournée |
+| `POST /tournees/{id}/points` | Ajoute un colis, 40 à livrer au plus |
+| `PUT /tournees/{id}/points/{id}` | Change son nom ou sa priorité |
+| `DELETE /tournees/{id}/points/{id}` | Le retire |
+| `POST /tournees/{id}/calcul` | Calcule l'ordre et le chemin depuis la position du livreur |
+| `PUT /tournees/{id}/points/{id}/statut` | Marque « livré » ou « client absent » |
+| `PUT /tournees/{id}/distance` | Enregistre les kilomètres parcourus |
+
+### Terrain
+
+| Demande | Effet |
+|---|---|
+| `GET /lieux` | Cherche un lieu, même mal écrit |
+| `POST /routes/proche` | Trouve la rue touchée sur la carte |
+| `POST /signalements` | Envoie un signalement |
+
+### Administration
+
+Toutes ces adresses commencent par `/administration`.
+
+| Demande | Effet |
+|---|---|
+| `POST /connexion`, `POST /deconnexion`, `GET /moi` | Session de l'administrateur |
+| `POST /mot-de-passe/code`, `POST /mot-de-passe` | Première connexion ou mot de passe oublié |
+| `GET`, `POST /administrateurs`, `DELETE /administrateurs/{id}` | Liste, invite ou retire un administrateur |
+| `GET /comptes-reperes` | Comptes contredits ou suspendus |
+| `GET /livreurs/{id}/signalements-contredits` | Le détail |
+| `PUT`, `DELETE /livreurs/{id}/suspension` | Suspend, avec un motif, ou réactive |
+| `GET`, `PUT /parametres` | Lit ou change les réglages |
+| `GET /statistiques` | Chiffres d'usage |
+
+`GET /sante` dit si l'API joint la base.
+
+## 6. Comptes et accès
+
+| Règle | Valeur |
+|---|---|
+| Mot de passe | 8 caractères au moins, gardé haché |
+| Mots de passe refusés | 5 en 15 minutes, puis il faut attendre |
+| Session d'un livreur | 30 jours, prolongée à l'usage |
+| Session d'un administrateur | 12 heures |
+| Code par email | 6 chiffres, 15 minutes, 5 essais, un envoi par minute et cinq par heure |
+| Invitation d'un administrateur | 24 heures |
+
+- Le compte est vérifié à chaque demande : une suspension prend effet tout de suite.
+- Sans accord à la géolocalisation, l'API refuse le calcul et le signalement.
+- Un jeton de livreur n'ouvre rien dans l'administration, et l'inverse non plus.
+- Un administrateur se crée par la commande `python -m app.administrateur`, ou sur invitation d'un autre.
+
+Ce que nous gardons et pourquoi : [données personnelles](donnees_personnelles.md).
+
+## 7. Calcul d'une tournée
+
+1. **Lire le terrain** : routes dégradées, voies interdites à l'engin du livreur, embouteillages probables à cette heure.
+2. **Demander à Valhalla les temps de trajet** entre tous les points, sans les routes écartées.
+3. **Choisir l'ordre** : le colis urgent atteint le plus vite, puis le suivant depuis ce point, et ainsi de suite. Les autres colis viennent ensuite, selon la même règle.
+4. **Demander le chemin** complet et l'enregistrer.
+
+**Embouteillage.** La route n'est pas interdite : le temps du trajet est multiplié par 1,5, comparé au détour, et le plus rapide des deux est gardé. Exemple : A est à 6 minutes, mais à 9 avec l'embouteillage et à 10 par le détour ; B est à 8 minutes. On va d'abord en B.
+
+**Point difficile à atteindre.** S'il faut passer par une route dégradée, il reste dans l'ordre, avec un avertissement. S'il n'y a que des voies interdites à l'engin, il est déclaré inaccessible.
+
+**Quand recalculer.** Un colis ajouté ou retiré, une priorité changée, ou un écart au chemin constaté trois fois de suite. Marquer une livraison ne change pas l'ordre.
+
+**Durée d'un calcul** : environ 2 secondes pour 40 colis.
+
+## 8. Validation des signalements
+
+On compte des livreurs différents, jamais des signalements. Personne ne valide à la main.
+
+```mermaid
+stateDiagram-v2
+    [*] --> EN_ATTENTE : un livreur signale
+    EN_ATTENTE --> VALIDE : 3 livreurs d'accord
+    EN_ATTENTE --> CONTREDIT : 3 livreurs disent « praticable »
+    EN_ATTENTE --> LEVE : son auteur revient dessus
+    VALIDE --> LEVE : 2 livreurs disent « praticable »
+```
+
+| Signalement | Effet une fois validé | Concordent s'ils portent sur |
+|---|---|---|
+| Route dégradée | Écartée pour tous | La même route |
+| Voie interdite | Écartée pour cet engin | La même route et le même engin |
+| Embouteillage | Trajet pénalisé | La même route, le même jour de la semaine, la même heure |
+| Route praticable | Lève ou contredit les autres | |
+
+- « Praticable » lève l'état dégradé pour tous, l'interdiction seulement pour l'engin de son auteur, et l'embouteillage seulement s'il est déclaré ce même jour de la semaine, à cette même heure.
+- Rien n'expire : un signalement change de statut et reste en base.
+- Seuls les signalements contredits font repérer un compte. Sa suspension est toujours décidée par un administrateur.
+
+## 9. Application du livreur
+
+- **Position** : lue en continu pendant la navigation seulement, écran allumé. Elle n'est envoyée au serveur que pour un calcul ou un signalement.
+- **Sans réseau** : la tournée reste utilisable. Les marquages s'écrivent d'abord dans le téléphone, puis partent dans l'ordre au retour du réseau. Ni calcul ni signalement hors connexion.
+- **Kilomètres** : additionnés par le téléphone, qui n'envoie que le total à la fin.
+- **Dans le téléphone** : le jeton, le profil et la tournée en cours, chiffrés, et effacés à la déconnexion.
+- **Fond de carte** : celui d'OpenStreetMap. Les zones déjà vues restent 7 jours, 100 Mo au plus. Ses règles interdisent de télécharger la carte à l'avance.
+
+L'adresse de l'API se trouve toute seule pendant les essais. Pour une version publiée, la donner en `https` : `--dart-define=API_URL=...`.
+
+## 10. Page d'administration
+
+| Rubrique | Contenu |
+|---|---|
+| Statistiques | Livreurs, tournées, colis, signalements, et l'écart entre l'heure de fin prévue et la vraie |
+| Comptes repérés | Livreurs dont des signalements ont été contredits, avec suspension et réactivation |
+| Paramètres | Les réglages ci-dessous |
+| Administrateurs | Inviter ou retirer un membre du groupe |
+
+| Paramètre | Au départ | Sens |
+|---|---|---|
+| Valider un signalement | 3 | Nombre de livreurs différents (2 à 20) |
+| Remettre une rue | 2 | Livreurs différents pour qu'une route écartée revienne (1 à 3) |
+| Pénalité d'embouteillage | 1,5 | Multiplie la durée du trajet |
+| Durée d'un arrêt | 5 min | Comptée pour chaque colis |
+| Écart toléré au chemin | 50 m | Au-delà, le téléphone demande un nouveau calcul |
+
+Un changement vaut pour le prochain signalement et le prochain calcul.
+
+## 11. Entretien
+
+| Besoin | Où |
+|---|---|
+| Sauvegarder et restaurer la base | [api/README.md](../api/README.md) |
+| Récupérer un changement de la base : `alembic upgrade head`, après une sauvegarde | [api/README.md](../api/README.md) |
+| Mettre la carte à jour | Télécharger le fichier de l'étape 2, `docker compose restart`, puis `python -m app.chargement`. Les signalements sont gardés |
+| Changer `valhalla/reglages.json` | Puis `docker compose restart` |
+| Ajouter un paquet Python | `pip freeze > requirements.txt` |
+
+## 12. En cas de problème
+
+| Ce qu'on voit | Cause et solution |
+|---|---|
+| `Activate.ps1` refusé par PowerShell | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
+| `password authentication failed` | Mot de passe faux dans `api/.env`. Les caractères spéciaux s'écrivent encodés : `@` devient `%40` |
+| « Le service de carte ne répond pas » | Docker Desktop est fermé, ou Valhalla n'a pas fini de démarrer |
+| La recherche ne trouve aucun lieu | `python -m app.chargement` n'a pas été lancé |
+| L'application dans Chrome ne joint pas l'API | Elle doit être sur le port 5174 |
+| Le port 8000 est pris | Une autre API tourne déjà : l'arrêter avec `Ctrl + C` |
+| Aucun code par email | Compte Gmail à régler dans `api/.env`, avec un mot de passe d'application |
