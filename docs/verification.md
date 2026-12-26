@@ -8,7 +8,7 @@
 | Règles de gestion | 11 sur 11 |
 | Tests automatiques | 488, tous réussis : 351 pour l'API, 119 pour l'application, 18 pour la page web |
 | Bugs trouvés pendant la validation | 3, tous corrigés |
-| Pas encore vérifié | L'usage sur un vrai téléphone et dans la rue, et la version Android publiée |
+| Pas encore vérifié | L'usage sur un vrai téléphone et dans la rue, et l'application publiée avec un vrai serveur en `https` |
 
 Fait le 26 décembre 2026, sur un PC Windows 11 avec PostgreSQL 18, Valhalla 3.9.3 et la carte OpenStreetMap du Togo.
 
@@ -103,7 +103,9 @@ Pendant ces calculs, les autres demandes répondent toujours en moins de 0,4 s.
 | Administration avec un jeton de livreur | 401 partout (`test_administration::test_les_deux_sortes_de_comptes_sont_separees`) |
 | Journal du serveur après 2 000 demandes | Ni mot de passe, ni jeton, ni position, ni email |
 | Journal du serveur après une erreur de la base | Il écrivait les valeurs : corrigé (`test_socle::test_une_erreur_de_la_base_ne_montre_pas_les_valeurs`) |
-| Journal de l'application publiée | Aucune adresse de carte. Vérifié dans Chrome ; reste à revoir sur Android avec l'APK de l'étape 20 |
+| Journal de l'application publiée | Ni adresse de carte, ni email, ni lieu, dans Chrome comme dans l'émulateur Android |
+| Serveur au certificat inconnu | L'application publiée refuse de s'y connecter |
+| Mise à jour signée avec une autre clé | Android la refuse |
 | Historique de Git | Aucun secret |
 | Suspensions et réactivations | L'auteur, l'heure et le motif sont gardés (`test_administration::test_chaque_decision_garde_son_auteur`) |
 | Failles connues des paquets | Aucune, en Python (`pip-audit`) comme en JavaScript (`pnpm audit`) |
@@ -125,7 +127,7 @@ Pendant ces calculs, les autres demandes répondent toujours en moins de 0,4 s.
 | Quoi | Pourquoi |
 |---|---|
 | Une vraie tournée dans Lomé, à moto et en voiture | Il faut un téléphone Android. À vérifier surtout : la précision du GPS, la lecture au soleil, la batterie et les données mobiles consommées |
-| La version publiée pour Android | Sa construction demande plus de mémoire que le PC n'en avait de libre |
+| L'application publiée avec un vrai serveur | Il n'y a pas encore d'hébergement en `https`. La version 1.0.0 a été essayée dans l'émulateur avec une copie identique, sauf l'adresse de l'API : calcul, navigation, marquage en mode avion, fermeture forcée, envoi au retour du réseau |
 | Les temps de trajet et la durée d'un arrêt | Valeurs de départ, à comparer avec de vraies tournées. La page d'administration calcule l'écart |
 | L'avis de vrais livreurs | Aucun ne l'a encore essayée |
 | Le serveur chez un hébergeur | Il n'est pas encore choisi : vitesse, sauvegarde quotidienne et envoi des emails sont à revoir |

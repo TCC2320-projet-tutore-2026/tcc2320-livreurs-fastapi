@@ -448,7 +448,7 @@ stateDiagram-v2
 - **Dans le téléphone** : le jeton, le profil et la tournée en cours, chiffrés, et effacés à la déconnexion.
 - **Fond de carte** : celui d'OpenStreetMap. Les zones déjà vues restent 7 jours, 100 Mo au plus. Ses règles interdisent de télécharger la carte à l'avance.
 
-L'adresse de l'API se trouve toute seule pendant les essais. Pour une version publiée, la donner en `https` : `--dart-define=API_URL=...`.
+L'adresse de l'API se trouve toute seule pendant les essais. Pour une version publiée, la donner en `https` : `--dart-define=API_URL=...`. La marche à suivre et la clé de signature sont expliquées dans [mobile/README.md](../mobile/README.md#construire-la-version-publiée).
 
 ## 10. Page d'administration
 

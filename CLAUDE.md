@@ -270,6 +270,8 @@ Le même pour le web et le mobile, choisi par l'utilisateur. Pas encore de nom n
 - **Mobile, signalement** : il s'ouvre par-dessus la navigation. Pendant ce temps, la carte ne suit plus le livreur et aucun recalcul automatique ne part. La position envoyée est celle du livreur, pas celle du doigt. Sans réseau, rien n'est mis en attente. Quand le signalement est validé, la carte montre aussitôt la route écartée, mais le chemin ne change que si le livreur touche « Recalculer » (RG8).
 - **Mobile, tests** : `test/outils.dart` fournit `FauxServeur`, `FauxGps`, `demarrerConnecte()` et `toucher()`. `CarteLome.fabriquerTuiles` y remplace les tuiles d'Internet.
 - **Mobile, adresse de l'API** : trouvée seule pendant les essais ; sinon `--dart-define=API_URL=...`, obligatoire et en `https` pour une version publiée.
+- **Mobile, signature** : la clé et `key.properties` sont hors du dépôt, sur le PC de l'utilisateur (`mobile/README.md`). Ne jamais afficher ni commiter leur contenu. Sans elles, l'APK sort non signé : ne pas revenir à la clé d'essai.
+- **Numéro de version** : le même dans `api/main.py`, `web/package.json`, `mobile/pubspec.yaml` et `lib/carte.dart`.
 - **Mobile, fond de carte** : `tile.openstreetmap.org`, changeable par `CARTE_URL`. Ses règles interdisent de télécharger la carte à l'avance ou de proposer une carte hors connexion : seules les zones déjà regardées restent en cache, 7 jours et 100 Mo au plus. La mention « © OpenStreetMap » doit rester visible.
 - **Mobile, nom** : « Livraisons » est provisoire (`nomApplication` dans `lib/main.dart`, `AndroidManifest.xml`, `web/`). L'identifiant `com.tcc2320.mobile` est à fixer avant toute publication.
 - Tests obligatoires pour le moteur d'optimisation et la validation des signalements.
