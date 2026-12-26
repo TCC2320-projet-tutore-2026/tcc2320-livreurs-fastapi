@@ -67,3 +67,6 @@ class JourSemaine(StrEnum):
     VENDREDI = "VENDREDI"
     SAMEDI = "SAMEDI"
     DIMANCHE = "DIMANCHE"
+
+
+JOURS = list(JourSemaine)

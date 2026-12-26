@@ -19,13 +19,12 @@ from sqlalchemy.orm import Session, selectinload
 
 from app import carte
 from app.carte import CarteIndisponible, Chemin
-from app.enumerations import EtatRoute, JourSemaine, TypeEngin
+from app.enumerations import JOURS, EtatRoute, JourSemaine, TypeEngin
 from app.geographie import Position, distance_au_trace_m, distance_m
 from app.modeles import Parametres, Route
 
 journal = logging.getLogger(__name__)
 
-JOURS = list(JourSemaine)
 # Rues cherchées autour d'un point pour savoir laquelle le dessert.
 RAYON_DESSERTE_M = 200
 # Une rue presque aussi proche que la plus proche dessert aussi le point (angle de rues).

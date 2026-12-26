@@ -291,6 +291,8 @@ class Signalement(Base):
     statut: Mapped[StatutSignalement] = mapped_column(
         _choix(StatutSignalement, "statut"), default=StatutSignalement.EN_ATTENTE
     )
+    # Reste rempli quand le signalement est ensuite levé.
+    valide_le: Mapped[Instant | None]
 
     __table_args__ = (
         Index("ix_signalement_decompte", "route_id", "type", "statut"),
@@ -299,6 +301,9 @@ class Signalement(Base):
             "type NOT IN ('VOIE_INTERDITE', 'ROUTE_PRATICABLE')"
             " OR engin_concerne IS NOT NULL",
             name="engin_obligatoire",
+        ),
+        CheckConstraint(
+            "statut <> 'VALIDE' OR valide_le IS NOT NULL", name="valide_le"
         ),
     )
 

@@ -10,9 +10,9 @@ from typing import Any
 
 import pytest
 
-from app import carte, moteur
+from app import carte
 from app.carte import CarteIndisponible, Chemin, Trajet
-from app.enumerations import JourSemaine, TypeEngin
+from app.enumerations import JOURS, JourSemaine, TypeEngin
 from app.geographie import Position, distance_m
 from app.moteur import Arret, Plage, Resultat, RueConnue, Terrain, calculer
 
@@ -493,5 +493,5 @@ def test_contre_un_calcul_naif(
 
 
 def test_jours_dans_l_ordre_de_python() -> None:
-    assert moteur.JOURS[LUNDI_7H.weekday()] == JourSemaine.LUNDI
-    assert moteur.JOURS[6] == JourSemaine.DIMANCHE
+    assert JOURS[LUNDI_7H.weekday()] == JourSemaine.LUNDI
+    assert JOURS[6] == JourSemaine.DIMANCHE
