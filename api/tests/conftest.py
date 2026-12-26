@@ -1,7 +1,8 @@
 import os
 import smtplib
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from email.message import EmailMessage
+from itertools import count
 from pathlib import Path
 
 import pytest
@@ -30,12 +31,17 @@ _preparer_base_de_test()
 
 from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
+from argon2 import PasswordHasher  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
+from app import securite  # noqa: E402
 from app.base import obtenir_moteur, obtenir_session  # noqa: E402
 from main import app  # noqa: E402
+
+# Le même algorithme, sans sa lenteur voulue : chaque test crée au moins un compte.
+securite._hacheur = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
 
 
 @pytest.fixture(scope="session")
@@ -89,3 +95,25 @@ def client(session: Session) -> Iterator[TestClient]:
     app.dependency_overrides[obtenir_session] = lambda: session
     yield TestClient(app, raise_server_exceptions=False)
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def inscrire(client: TestClient) -> Callable[..., dict[str, str]]:
+    """Crée un livreur et renvoie les en-têtes qui le connectent."""
+    numeros = count(1)
+
+    def _inscrire(engin: str = "MOTO") -> dict[str, str]:
+        numero = next(numeros)
+        reponse = client.post(
+            "/inscription",
+            json={
+                "nom": f"Livreur {numero}",
+                "email": f"livreur{numero}@exemple.tg",
+                "motDePasse": "mot-de-passe",
+                "engin": engin,
+                "consentementGps": True,
+            },
+        )
+        return {"Authorization": f"Bearer {reponse.json()['jeton']}"}
+
+    return _inscrire
