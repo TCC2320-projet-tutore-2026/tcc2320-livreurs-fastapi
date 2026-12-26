@@ -1,8 +1,12 @@
 from fastapi import FastAPI
 
-app = FastAPI()
+from app.erreurs import ReponseErreur, installer_gestion_erreurs
+from app.routes import sante
 
-
-@app.get("/")
-def ping():
-    return {"ok": True}
+app = FastAPI(
+    title="API d'optimisation des livraisons",
+    version="0.1.0",
+    responses={422: {"model": ReponseErreur, "description": "Données invalides"}},
+)
+installer_gestion_erreurs(app)
+app.include_router(sante.routeur)
