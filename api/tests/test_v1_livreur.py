@@ -1,13 +1,16 @@
 """L'API de l'application Flutter, côté livreur. Les corps sont ceux qu'elle envoie."""
 
 import logging
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from email.message import EmailMessage
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx import Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -62,6 +65,7 @@ def test_inscription(client: TestClient, session: Session) -> None:
         "id": app.recu["livreur"]["id"],
         "nom": "Kossi 1",
         "telephone": "+22890000001",
+        "email": None,
         "engin": "voiture",
         "statut": "actif",
         "date_consentement": None,
@@ -129,6 +133,128 @@ def test_connexion(client: TestClient) -> None:
     for _ in range(4):
         client.post("/v1/auth/connexion", json=faux)
     assert client.post("/v1/auth/connexion", json=corps).status_code == 429
+
+
+# --- Email facultatif et mot de passe oublié
+
+EMAIL = "kossi@exemple.tg"
+NOUVEAU = "nouveau-mot-2027"
+
+
+def connexion(app: Livra, mot_de_passe: str) -> int:
+    corps = {"telephone": app.telephone, "mot_de_passe": mot_de_passe}
+    return app.client.post("/v1/auth/connexion", json=corps).status_code
+
+
+def demander_un_code(app: Livra, telephone: str | None = None) -> int:
+    corps = {"telephone": telephone or app.telephone}
+    return app.client.post("/v1/auth/mot-de-passe/code", json=corps).status_code
+
+
+def test_changer_d_email(client: TestClient) -> None:
+    app = Livra(client, 1, "moto")
+    sans = app.appeler("PATCH", "/moi", {"email": EMAIL})
+    assert sans.status_code == 422
+    assert list(sans.json()["champs"]) == ["mot_de_passe_actuel"]
+
+    preuve = {"mot_de_passe_actuel": MOT_DE_PASSE}
+    recu = app.appeler("PATCH", "/moi", {"email": "Kossi@Exemple.tg"} | preuve)
+    assert recu.json()["email"] == EMAIL
+    # Le renvoyer tel quel ne demande rien ; ne pas l'envoyer ne l'efface pas.
+    assert app.appeler("PATCH", "/moi", {"email": EMAIL}).status_code == 200
+    assert app.appeler("PATCH", "/moi", {"nom": "Afi"}).json()["email"] == EMAIL
+    faux = app.appeler("PATCH", "/moi", {"email": "pas-un-email"} | preuve)
+    assert list(faux.json()["champs"]) == ["email"]
+
+    autre = Livra(client, 2, "moto")
+    pris = autre.appeler("PATCH", "/moi", {"email": EMAIL} | preuve)
+    assert pris.json()["champs"] == {"email": "Cet email a déjà un compte."}
+
+    assert app.appeler("PATCH", "/moi", {"email": None}).status_code == 422
+    retire = app.appeler("PATCH", "/moi", {"email": None} | preuve)
+    assert retire.json()["email"] is None
+
+
+def test_mot_de_passe_oublie(client: TestClient, boite_mail: list[EmailMessage]) -> None:
+    corps = {
+        "nom": "Afi",
+        "telephone": "+22890123456",
+        "mot_de_passe": MOT_DE_PASSE,
+        "engin": "moto",
+        "email": EMAIL,
+    }
+    recu = client.post("/v1/auth/inscription", json=corps).json()
+    assert recu["livreur"]["email"] == EMAIL
+    sans_email = Livra(client, 1, "moto")
+    # Même réponse partout, mais un seul email part.
+    for telephone in ("+22890123456", sans_email.telephone, "+22899999999"):
+        assert demander_un_code(sans_email, telephone) == 204
+    assert [message["To"] for message in boite_mail] == [EMAIL]
+    # Un code par minute, même demandé par l'ancienne application.
+    client.post("/mot-de-passe/code", json={"email": EMAIL})
+    assert len(boite_mail) == 1
+
+    trouve = re.search(r"\b\d{6}\b", boite_mail[0].get_content())
+    assert trouve
+    demande = {
+        "telephone": "+22890123456",
+        "code": f"{(int(trouve.group()) + 1) % 1_000_000:06}",
+        "nouveau_mot_de_passe": NOUVEAU,
+    }
+    faux = client.post("/v1/auth/mot-de-passe", json=demande)
+    assert (faux.status_code, faux.json()["code"]) == (400, "code_invalide")
+    demande["code"] = trouve.group()
+    # Le code d'un compte n'ouvre pas celui d'un autre.
+    volee = demande | {"telephone": sans_email.telephone}
+    assert client.post("/v1/auth/mot-de-passe", json=volee).status_code == 400
+    assert client.post("/v1/auth/mot-de-passe", json=demande).status_code == 204
+    assert client.post("/v1/auth/mot-de-passe", json=demande).status_code == 400
+
+    # Tous les téléphones sont déconnectés, et seul le nouveau mot de passe ouvre.
+    jeton = {"jeton_renouvellement": recu["jeton_renouvellement"]}
+    assert client.post("/v1/auth/renouveler", json=jeton).status_code == 401
+    acces = {"telephone": "+22890123456", "mot_de_passe": MOT_DE_PASSE}
+    assert client.post("/v1/auth/connexion", json=acces).status_code == 401
+    acces["mot_de_passe"] = NOUVEAU
+    assert client.post("/v1/auth/connexion", json=acces).status_code == 200
+
+
+# --- Accord et fermeture
+
+
+def test_retirer_son_accord(session: Session, livra: Livra) -> None:
+    livra.creer(colis("A", 1))
+    profil = livra.appeler("DELETE", "/moi/consentement").json()
+    assert profil["date_consentement"] is profil["version_consentement"] is None
+    assert livra.appeler("DELETE", "/moi/consentement").json() == profil
+    refus = livra.creer(colis("B", 1))
+    assert (refus.status_code, refus.json()["code"]) == (403, "consentement_requis")
+    assert livra.signaler(ajouter_route(session, 10, 1), "degradee").status_code == 403
+    # Les livraisons en cours restent consultables et se marquent.
+    assert livra.appeler("GET", "/tournees/en-cours").status_code == 200
+
+
+def test_fermer_son_compte(session: Session, livra: Livra) -> None:
+    livra.creer(colis("Chez Afi", 1))
+    assert livra.signaler(ajouter_route(session, 10, 1), "degradee").status_code == 201
+    faux = livra.appeler("POST", "/moi/fermeture", {"mot_de_passe": "autre"})
+    assert faux.status_code == 422
+    assert list(faux.json()["champs"]) == ["mot_de_passe"]
+    assert livra.appeler("GET", "/moi").status_code == 200
+
+    corps = {"mot_de_passe": MOT_DE_PASSE}
+    assert livra.appeler("POST", "/moi/fermeture", corps).status_code == 204
+    assert livra.appeler("GET", "/moi").status_code == 401
+    assert connexion(livra, MOT_DE_PASSE) == 401
+    session.expire_all()
+    livreur = session.scalars(select(Livreur)).one()
+    assert livreur.date_fermeture and not livreur.consentement_gps
+    assert livreur.nom is livreur.telephone is livreur.email is None
+    tournee = session.scalars(select(Tournee)).one()
+    assert [(p.libelle_repere, p.latitude) for p in tournee.points] == [(None, None)]
+    assert session.scalar(select(func.count(Signalement.id))) == 1
+    # Le numéro redevient libre.
+    assert Livra(livra.client, 1, "moto").recu["livreur"]["id"] != str(livreur.id)
 
 
 def test_renouveler_la_session(client: TestClient, session: Session) -> None:

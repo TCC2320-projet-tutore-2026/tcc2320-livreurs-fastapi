@@ -8,6 +8,7 @@ from fastapi import APIRouter
 from pydantic import Field
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from app.base import SessionBase
 from app.conservation import effacer_les_lieux
@@ -74,7 +75,7 @@ class Connexion(Schema):
     livreur: Profil
 
 
-def _noter_consentement(livreur: Livreur, accord: bool) -> None:
+def noter_consentement(livreur: Livreur, accord: bool) -> None:
     if accord != livreur.consentement_gps:
         livreur.consentement_gps = accord
         livreur.date_consentement = datetime.now(UTC) if accord else None
@@ -89,7 +90,7 @@ def s_inscrire(donnees: Inscription, session: SessionBase) -> Connexion:
         engin=donnees.engin,
         consentement_gps=False,
     )
-    _noter_consentement(livreur, donnees.consentement_gps)
+    noter_consentement(livreur, donnees.consentement_gps)
     session.add(livreur)
     try:
         session.flush()
@@ -150,7 +151,7 @@ def modifier_consentement(
     donnees: Consentement, livreur: LivreurConnecte, session: SessionBase
 ) -> Profil:
     """Donne ou retire l'accord à la géolocalisation (EF1.4)."""
-    _noter_consentement(livreur, donnees.accord)
+    noter_consentement(livreur, donnees.accord)
     session.commit()
     return Profil.model_validate(livreur)
 
@@ -159,17 +160,21 @@ def modifier_consentement(
 def fermer_compte(
     donnees: Fermeture, livreur: LivreurConnecte, session: SessionBase
 ) -> None:
-    """Efface l'identité du livreur, ses lieux et ses trajets.
-
-    Restent ses signalements et les chiffres de ses tournées, sans lien avec elle.
-    """
     email = livreur.email or livreur.telephone or ""
     refuser_si_trop_d_essais(session, email)
     if not mot_de_passe_correct(livreur.mot_de_passe_hache, donnees.mot_de_passe):
         noter_echec(session, email)
         session.commit()
         raise ErreurApi(403, "mot_de_passe_incorrect", "Mot de passe incorrect.")
+    effacer_le_compte(session, livreur)
+    session.commit()
 
+
+def effacer_le_compte(session: Session, livreur: Livreur) -> None:
+    """Efface l'identité du livreur, ses lieux et ses trajets.
+
+    Restent ses signalements et les chiffres de ses tournées, sans lien avec elle.
+    """
     maintenant = datetime.now(UTC)
     session.execute(
         update(Tournee)
@@ -185,10 +190,10 @@ def fermer_compte(
         .values(motif=None)
     )
     session.execute(delete(CodeOtp).where(CodeOtp.livreur_id == livreur.id))
-    oublier_echecs(session, email)
+    for identifiant in filter(None, (livreur.email, livreur.telephone)):
+        oublier_echecs(session, identifiant)
     fermer_sessions(session, livreur)
     livreur.nom = livreur.email = livreur.telephone = None
     livreur.mot_de_passe_hache = livreur.version_consentement = None
     livreur.date_fermeture = maintenant
-    _noter_consentement(livreur, False)
-    session.commit()
+    noter_consentement(livreur, False)

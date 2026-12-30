@@ -42,6 +42,8 @@ ROUTES_OUVERTES = {
     ("post", "/v1/auth/connexion"),
     ("post", "/v1/auth/renouveler"),
     ("post", "/v1/auth/deconnexion"),
+    ("post", "/v1/auth/mot-de-passe/code"),
+    ("post", "/v1/auth/mot-de-passe"),
     ("post", "/v1/admin/auth/connexion"),
 }
 
