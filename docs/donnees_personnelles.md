@@ -6,7 +6,7 @@ Ce document a été écrit par notre groupe. Ce n'est pas l'avis d'un juriste.
 
 ## Qui est responsable
 
-Le groupe TCC2320, qui a créé l'application. L'adresse où écrire n'est pas encore choisie. Elle est à ajouter dans l'écran « Vos données » (`mobile/lib/ecrans/donnees.dart`) avant la publication.
+Le groupe TCC2320, qui a créé l'application. L'adresse où écrire n'est pas encore choisie. Elle est à ajouter avant la publication : dans l'écran « Vos données » (`mobile/lib/ecrans/donnees.dart`), et dans Livra par le réglage `CONTACT`.
 
 ## Ce que nous gardons
 
@@ -15,7 +15,7 @@ Le groupe TCC2320, qui a créé l'application. L'adresse où écrire n'est pas e
 | Donnée | Pourquoi | Combien de temps |
 |---|---|---|
 | Nom | S'adresser au livreur, le reconnaître dans l'administration | Jusqu'à la fermeture du compte |
-| Email, ou téléphone dans l'application Flutter (Livra) | Se connecter ; recevoir un code pour l'email | Jusqu'à la fermeture du compte |
+| Email, ou téléphone dans l'application Flutter (Livra), où l'email est facultatif | Se connecter ; recevoir un code pour l'email | Jusqu'à la fermeture du compte |
 | Mot de passe, haché | Se connecter. Personne ne peut le lire | Jusqu'à la fermeture du compte |
 | Engin | Écarter les voies interdites | Sans limite |
 | Date d'inscription | Compter les nouveaux comptes | Sans limite, sans nom après la fermeture du compte |
@@ -33,14 +33,14 @@ Le numéro de téléphone ne sert qu'à se connecter : l'API n'appelle pas et n'
 
 ### Dans le téléphone
 
-La session, le profil, la tournée en cours et les livraisons à envoyer, chiffrés. Ils s'effacent à la déconnexion ; les livraisons pas encore envoyées restent jusqu'à leur envoi, sans nom ni position. Les morceaux de carte déjà vus restent 7 jours.
+La session, le profil, la tournée en cours et les livraisons à envoyer, chiffrés. Ils s'effacent à la déconnexion ; les livraisons pas encore envoyées restent jusqu'à leur envoi, sans nom ni position. Dans Livra, les kilomètres de la tournée en cours restent aussi, et la fermeture du compte efface tout. Les morceaux de carte déjà vus restent 7 jours.
 
 ### La position
 
 - Elle n'est lue que si le livreur a donné son accord, éteint au départ.
 - Pendant la navigation, elle reste dans le téléphone. L'application ne la lit jamais en arrière-plan.
 - Elle ne part au serveur que pour un calcul ou un signalement, jamais en continu. Livra l'envoie aussi pour chercher un lieu ou montrer les rues proches ; le serveur s'en sert pour répondre et ne la garde pas.
-- Le livreur peut retirer son accord à tout moment dans son profil. Le calcul, le guidage et le signalement s'arrêtent alors. **Livra n'a pas encore ce réglage.**
+- Le livreur peut retirer son accord à tout moment dans son profil. Le calcul, le guidage et le signalement s'arrêtent alors. Dans Livra, l'application s'arrête alors sur l'écran qui demande l'accord : le livreur peut y fermer son compte, ou revenir au profil en le redonnant.
 
 ### Les clients
 
@@ -60,14 +60,14 @@ Rien n'est vendu ni utilisé pour de la publicité. Valhalla tourne sur notre se
 
 ## Les droits du livreur
 
-Ce tableau décrit l'application de `mobile/`. Livra permet de lire et de corriger son profil et de voir ses tournées, mais **pas encore de retirer son accord ni de fermer son compte** : l'API sait le faire, les écrans manquent. À ajouter avant toute publication.
+Le livreur a les mêmes droits dans l'application de `mobile/` et dans Livra.
 
 | Droit | Comment |
 |---|---|
-| Être informé (art. 18 et 35) | « Ce que nous faisons de vos données », avant de créer le compte et dans le profil |
-| Consentir et changer d'avis (art. 14) | L'interrupteur « Utiliser ma position » |
+| Être informé (art. 18 et 35) | « Ce que nous faisons de vos données », avant de créer le compte et dans le profil ; dans Livra, avant de donner son accord et dans le profil |
+| Consentir et changer d'avis (art. 14) | L'interrupteur « Utiliser ma position » ; dans Livra, « Retirer mon accord à la géolocalisation » |
 | Accéder à ses données, en recevoir une copie (art. 39 et 40) | Profil et historique dans l'application ; copie complète sur demande écrite |
-| Rectifier (art. 46) | Nom et engin dans le profil ; le reste sur demande, réponse sous un mois |
+| Rectifier (art. 46) | Nom et engin dans le profil, et aussi téléphone et email dans Livra ; le reste sur demande, réponse sous un mois |
 | S'opposer, faire effacer (art. 45 à 48) | « Fermer mon compte » ; le reste sur demande, réponse sous un mois |
 | Se plaindre | À l'IPDCP, l'Instance de protection des données à caractère personnel (art. 13 et 47) |
 

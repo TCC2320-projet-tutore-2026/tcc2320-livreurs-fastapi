@@ -142,7 +142,7 @@ flutter run --dart-define=API_URL=http://10.0.2.2:8000
 flutter run -d chrome -t lib/main_admin.dart --web-port 5173 --dart-define=API_URL=http://localhost:8000
 ```
 
-Sans `API_URL`, Livra tourne avec ses propres données fictives. Le livreur s'y connecte avec un **numéro de téléphone** : un compte créé avec un email dans l'ancienne application n'y ouvre pas de session. L'administrateur est celui de l'étape 4.
+Sans `API_URL`, Livra tourne avec ses propres données fictives. Le livreur s'y connecte avec un **numéro de téléphone** : un compte créé avec un email dans l'ancienne application n'y ouvre pas de session. L'administrateur est celui de l'étape 4. Le fond de carte vient d'OpenStreetMap, sans réglage.
 
 ### Vérifier l'installation
 
@@ -428,10 +428,13 @@ Ces adresses suivent le format attendu par Livra, différent du reste :
 |---|---|
 | `POST /v1/auth/inscription`, `/connexion`, `/deconnexion` | Compte et session, avec un numéro de téléphone |
 | `POST /v1/auth/renouveler` | Donne un nouveau jeton d'accès |
+| `POST /v1/auth/mot-de-passe/code` | Envoie un code à l'email du compte. Répond la même chose si le numéro est inconnu ou sans email |
+| `POST /v1/auth/mot-de-passe` | Change le mot de passe avec ce code et déconnecte tous les téléphones |
 | `GET /v1/config` | Réglages dont le téléphone a besoin |
-| `GET`, `PATCH /v1/moi` | Lit ou change le nom, le téléphone et l'engin |
+| `GET`, `PATCH /v1/moi` | Lit ou change le nom, le téléphone, l'email et l'engin. Le téléphone et l'email demandent le mot de passe |
 | `POST /v1/moi/mot-de-passe` | Change le mot de passe et déconnecte les autres téléphones |
-| `POST /v1/moi/consentement` | Donne l'accord à la géolocalisation |
+| `POST`, `DELETE /v1/moi/consentement` | Donne ou retire l'accord à la géolocalisation |
+| `POST /v1/moi/fermeture` | Ferme le compte, avec le mot de passe |
 | `GET /v1/moi/resume` | Colis, kilomètres et tournées de la semaine, du mois ou depuis le début |
 | `GET /v1/lieux` | Cherche un lieu, ou ceux autour d'un point |
 | `GET /v1/rues/proches`, `GET /v1/rues/{id}` | Les rues autour du livreur, leur état et leurs signalements |
@@ -457,7 +460,9 @@ Ce qui change par rapport à l'autre API :
 
 - **Créer** une tournée enregistre et calcule ensemble. Si la carte est en panne, rien n'est enregistré et Livra garde les colis. Une tournée dont aucun colis n'est marqué est remplacée.
 - **Terminer** est une demande à part : marquer le dernier colis n'archive rien, pour laisser le temps d'annuler.
-- **Distance** : Livra ne la mesure pas. L'API garde la somme des trajets prévus.
+- **Email** : facultatif. Il ne sert qu'à retrouver un mot de passe oublié.
+- **Distance et heure de fin** : Livra les joint à la demande « terminer ». Sans distance, l'API garde la somme des trajets prévus.
+- **Sans réseau** : les statuts attendent dans le téléphone. Terminer la tournée demande le réseau.
 - **Demande renvoyée** après une coupure : elle n'ajoute, ne retire et ne marque rien deux fois.
 
 ## 6. Comptes et accès
@@ -544,12 +549,12 @@ L'adresse de l'API se trouve toute seule pendant les essais. Pour une version pu
 | Valider un signalement | 3 | Nombre de livreurs différents (2 à 20) |
 | Remettre une rue | 2 | Livreurs différents pour qu'une route écartée revienne (1 à 3) |
 | Pénalité d'embouteillage | 1,5 | Multiplie la durée du trajet |
-| Durée d'un arrêt | 5 min | Comptée pour chaque colis |
+| Durée d'un arrêt | 5 min | Comptée pour chaque colis (0 à 60) |
 | Écart toléré au chemin | 50 m | Au-delà, le téléphone demande un nouveau calcul |
 
 Un changement vaut pour le prochain signalement et le prochain calcul.
 
-L'administration de Livra règle aussi :
+L'administration de Livra règle tout cela, et aussi :
 
 | Paramètre | Au départ | Sens |
 |---|---|---|
@@ -558,7 +563,7 @@ L'administration de Livra règle aussi :
 | Temps de calcul maximal | 15 s | Temps que le téléphone attend un calcul |
 | Seuil de la méthode approchée | 10 | Gardé, mais sans effet : notre moteur n'a qu'une méthode |
 
-Elle ne montre ni le multiplicateur, ni la durée d'un arrêt : ils se règlent dans `web/`.
+Elle n'invite pas d'administrateur : cela se fait dans `web/` ou par la commande de l'étape 4.
 
 ## 11. Entretien
 
@@ -582,4 +587,5 @@ Elle ne montre ni le multiplicateur, ni la durée d'un arrêt : ils se règlent 
 | Livra affiche des données inconnues | `API_URL` manque dans la commande : elle utilise ses données fictives |
 | Livra refuse un compte existant | Ce compte a été créé avec un email. S'inscrire avec un téléphone |
 | Le port 8000 est pris | Une autre API tourne déjà : l'arrêter avec `Ctrl + C` |
+| Livra n'envoie aucun code | Le compte n'a pas d'email : il s'ajoute dans « Modifier mes informations » |
 | Aucun code par email | Compte Gmail à régler dans `api/.env`, avec un mot de passe d'application |

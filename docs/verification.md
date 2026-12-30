@@ -69,17 +69,21 @@ Pour relancer les tests : [documentation technique](documentation_technique.md#v
 
 ## Application Flutter (`/v1`)
 
-Livra a son propre dépôt. Ses adresses passent par le même moteur et la même validation, déjà couverts ci-dessus ; ces tests vérifient ce qui lui est propre. T désigne `test_v1_livreur`, A `test_v1_administration`.
+Livra a son propre dépôt. Ses adresses passent par le même moteur et la même validation, déjà couverts ci-dessus ; ces tests vérifient ce qui lui est propre. T désigne `test_v1_livreur`, A `test_v1_administration` ; les phrases entre guillemets sont les tests de Livra, dans son dépôt (95 tests, tous réussis le 30 décembre 2026).
 
 | Sujet | Preuve |
 |---|---|
-| Compte avec un téléphone (EF1.1, EF1.2) | `T::test_inscription`, `T::test_connexion`, `T::test_modifier_le_profil` |
+| Compte avec un téléphone (EF1.1, EF1.2) | `T::test_inscription`, `T::test_connexion`, `T::test_modifier_le_profil`, `T::test_changer_d_email` |
+| Mot de passe oublié (EF1.2) | `T::test_mot_de_passe_oublie`, « mot de passe oublié » |
 | Session renouvelée | `T::test_renouveler_la_session`, `T::test_renouvellement_refuse` |
-| Rien sans consentement (EF1.4) | `T::test_consentement_exige` |
+| Rien sans consentement, accord retiré (EF1.4) | `T::test_consentement_exige`, `T::test_retirer_son_accord`, « retirer son accord, puis fermer son compte » |
+| Fermeture du compte | `T::test_fermer_son_compte`, `T::test_fermer_le_compte_efface_le_telephone` |
 | Compte suspendu : seul le motif est lisible (EF1.5) | `T::test_compte_suspendu` |
 | Urgence de 1 à 5 (EF2.2, RG2) | `T::test_creer_une_tournee`, `test_moteur`, `test_modeles::test_la_base_refuse` |
 | Recalcul, ajout, retrait (EF2.3, RG8) | `T::test_recalculer_apres_un_ecart_un_ajout_ou_un_retrait`, `T::test_marquage_pendant_un_recalcul` |
 | Marquer, annuler, terminer (EF2.4, EF2.5) | `T::test_marquer_annuler_terminer` |
+| Kilomètres mesurés et heure de fin (EF8.2) | `T::test_terminer_avec_ses_mesures`, « un trajet s’additionne » |
+| Hors connexion (RG9) | « sans réseau, les statuts attendent puis partent », « rouverte sans réseau, l’application garde la tournée », « un statut refusé est annoncé » |
 | Carte en panne : rien d'enregistré à moitié | `T::test_carte_en_panne` |
 | Signaler puis réintégrer (EF5.1, EF6.1, RG3, RG4) | `T::test_signaler_puis_reintegrer`, `T::test_voie_interdite_a_un_engin` |
 | Embouteillage et tranche horaire (RG6) | `T::test_embouteillage_traverse`, `T::test_tranche_de_deux_heures` |
@@ -87,10 +91,10 @@ Livra a son propre dépôt. Ses adresses passent par le même moteur et la même
 | Données d'un autre livreur | `T::test_tournee_d_un_autre` |
 | Journal sans position | `T::test_le_journal_ne_garde_pas_la_position` |
 | Suspension décidée par l'équipe (EF9.2, RG11) | `A::test_suspendre_avec_un_motif`, `A::test_un_livreur_n_ouvre_pas_l_administration` |
-| Réglages (EF9.1, EF9.3) | `A::test_reglages`, `A::test_reglage_refuse` |
+| Réglages (EF9.1, EF9.3) | `A::test_reglages`, `A::test_reglage_refuse`, `A::test_facteur_et_duree_d_arret` |
 | Statistiques et signalements (EF9.4) | `A::test_statistiques`, `A::test_signalements_groupes` |
 
-**Essai réel** : le code de Livra qui parle au serveur a été lancé contre cette API et une vraie base, du compte jusqu'à la suspension, sans changer un fichier de Livra. Valhalla y était remplacé par un faux et la ville était inventée. Dans Chrome, sur les vrais écrans : inscription, accord, fiche d'une rue, recherche de « deckon », calcul d'une tournée et tableau de bord de l'équipe.
+**Essai réel** : le code de Livra qui parle au serveur a été lancé contre cette API et une vraie base, du compte jusqu'à la suspension, avec le mot de passe oublié, l'accord retiré et la fermeture du compte. L'envoi par Gmail était remplacé par un fichier. Valhalla y était remplacé par un faux et la ville était inventée. Dans Chrome, sur les vrais écrans : inscription, accord, fiche d'une rue, recherche de « deckon », calcul d'une tournée, tableau de bord et réglages de l'équipe. Réseau coupé pendant la navigation : le colis marqué « livré » est parti seul au retour, puis la tournée s'est archivée. Mot de passe oublié, accord retiré et compte fermé, de bout en bout, sur le fond de carte d'OpenStreetMap.
 
 ## Règles de gestion
 
