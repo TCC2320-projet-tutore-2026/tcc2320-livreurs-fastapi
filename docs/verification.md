@@ -6,11 +6,13 @@
 |---|---|
 | Exigences du cahier des charges | 38 sur 38 ont une preuve. EF8.1 et EF9.4 attendent l'hébergement pour être complètes |
 | Règles de gestion | 11 sur 11 |
-| Tests automatiques | 488, tous réussis : 351 pour l'API, 119 pour l'application, 18 pour la page web |
+| Tests automatiques | 562 : 425 pour l'API, 119 pour l'application, 18 pour la page web. Tous réussis, à des dates différentes (voir ci-dessous) |
 | Bugs trouvés pendant la validation | 3, tous corrigés |
 | Pas encore vérifié | L'usage sur un vrai téléphone et dans la rue, et l'application publiée avec un vrai serveur en `https` |
 
 Fait le 26 décembre 2026, sur un PC Windows 11 avec PostgreSQL 18, Valhalla 3.9.3 et la carte OpenStreetMap du Togo.
+
+**Mis à jour le 30 décembre 2026**, avec l'API de l'application Flutter. Ce jour-là, 419 tests de l'API sur 425 ont été relancés et réussis. N'ont pas été relancés : les 6 qui demandent le vrai Valhalla, et ceux de `mobile/` et `web/`, dont seule une limite de réglage a changé.
 
 ## Comment nous avons testé
 
@@ -26,7 +28,7 @@ Pour relancer les tests : [documentation technique](documentation_technique.md#v
 
 | Réf. | Exigence | Preuve |
 |---|---|---|
-| EF1.1 | Rien sans compte | `test_comptes::test_toutes_les_autres_routes_sont_fermees` ; les 31 routes fermées de l'API essayées sans jeton et avec un faux jeton répondent 401 |
+| EF1.1 | Rien sans compte | `test_comptes::test_toutes_les_autres_routes_sont_fermees` ; les 57 routes fermées de l'API essayées sans jeton et avec un faux jeton répondent 401 |
 | EF1.2 | Inscription, connexion, profil | `test_comptes::test_inscription`, `test_comptes::test_modifier_le_profil`, « avec la position, puis réouverture déjà connecté » |
 | EF1.3 | Engin déclaré et modifiable | `test_comptes::test_modifier_le_profil`, « changer de nom et d’engin », « changer d’engin demande un nouveau calcul » |
 | EF1.4 | Consentement explicite et information sur les données | `test_comptes::test_retirer_puis_redonner_le_consentement`, « le refus du téléphone n’est pas pris pour un accord », « sans accord, rien n’est lu ni envoyé », « les écrans sans compte tiennent » |
@@ -64,6 +66,31 @@ Pour relancer les tests : [documentation technique](documentation_technique.md#v
 | EF9.2 | Suspension | `test_administration::test_suspendre_puis_reactiver`, scénario |
 | EF9.3 | Paramètres de l'algorithme | `test_calcul::test_embouteillage_et_parametres_lus_en_base`, `web/src/tests/App.test.tsx` |
 | EF9.4 | Statistiques et mises à jour | `test_administration::test_statistiques`, `test_socle::test_une_mise_a_jour_ne_perd_rien`. La publication attend l'hébergement |
+
+## Application Flutter (`/v1`)
+
+Livra a son propre dépôt. Ses adresses passent par le même moteur et la même validation, déjà couverts ci-dessus ; ces tests vérifient ce qui lui est propre. T désigne `test_v1_livreur`, A `test_v1_administration`.
+
+| Sujet | Preuve |
+|---|---|
+| Compte avec un téléphone (EF1.1, EF1.2) | `T::test_inscription`, `T::test_connexion`, `T::test_modifier_le_profil` |
+| Session renouvelée | `T::test_renouveler_la_session`, `T::test_renouvellement_refuse` |
+| Rien sans consentement (EF1.4) | `T::test_consentement_exige` |
+| Compte suspendu : seul le motif est lisible (EF1.5) | `T::test_compte_suspendu` |
+| Urgence de 1 à 5 (EF2.2, RG2) | `T::test_creer_une_tournee`, `test_moteur`, `test_modeles::test_la_base_refuse` |
+| Recalcul, ajout, retrait (EF2.3, RG8) | `T::test_recalculer_apres_un_ecart_un_ajout_ou_un_retrait`, `T::test_marquage_pendant_un_recalcul` |
+| Marquer, annuler, terminer (EF2.4, EF2.5) | `T::test_marquer_annuler_terminer` |
+| Carte en panne : rien d'enregistré à moitié | `T::test_carte_en_panne` |
+| Signaler puis réintégrer (EF5.1, EF6.1, RG3, RG4) | `T::test_signaler_puis_reintegrer`, `T::test_voie_interdite_a_un_engin` |
+| Embouteillage et tranche horaire (RG6) | `T::test_embouteillage_traverse`, `T::test_tranche_de_deux_heures` |
+| Historique et bilan (EF8.2) | `T::test_historique_et_resume` |
+| Données d'un autre livreur | `T::test_tournee_d_un_autre` |
+| Journal sans position | `T::test_le_journal_ne_garde_pas_la_position` |
+| Suspension décidée par l'équipe (EF9.2, RG11) | `A::test_suspendre_avec_un_motif`, `A::test_un_livreur_n_ouvre_pas_l_administration` |
+| Réglages (EF9.1, EF9.3) | `A::test_reglages`, `A::test_reglage_refuse` |
+| Statistiques et signalements (EF9.4) | `A::test_statistiques`, `A::test_signalements_groupes` |
+
+**Essai réel** : le code de Livra qui parle au serveur a été lancé contre cette API et une vraie base, du compte jusqu'à la suspension, sans changer un fichier de Livra. Valhalla y était remplacé par un faux et la ville était inventée. Dans Chrome, sur les vrais écrans : inscription, accord, fiche d'une rue, recherche de « deckon », calcul d'une tournée et tableau de bord de l'équipe.
 
 ## Règles de gestion
 
@@ -126,6 +153,8 @@ Pendant ces calculs, les autres demandes répondent toujours en moins de 0,4 s.
 
 | Quoi | Pourquoi |
 |---|---|
+| Livra avec le vrai Valhalla et les rues de Lomé | L'essai du 30 décembre utilisait une petite ville inventée |
+| Livra sur Android | Essayée seulement dans Chrome |
 | Une vraie tournée dans Lomé, à moto et en voiture | Il faut un téléphone Android. À vérifier surtout : la précision du GPS, la lecture au soleil, la batterie et les données mobiles consommées |
 | L'application publiée avec un vrai serveur | Il n'y a pas encore d'hébergement en `https`. La version 1.0.0 a été essayée dans l'émulateur avec une copie identique, sauf l'adresse de l'API : calcul, navigation, marquage en mode avion, fermeture forcée, envoi au retour du réseau |
 | Les temps de trajet et la durée d'un arrêt | Valeurs de départ, à comparer avec de vraies tournées. La page d'administration calcule l'écart |

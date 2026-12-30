@@ -127,6 +127,23 @@ pnpm dev
 
 Ouvrir http://localhost:5173 et se connecter avec l'administrateur créé à l'étape 4.
 
+### Étape 7. L'application Flutter (Livra)
+
+Livra est le projet `tcc2320_front_end_flutter`, dans son propre dépôt. Il contient l'application du livreur et l'administration, et parle aux adresses `/v1` de cette API. Il remplace les étapes 5 et 6 : les deux administrations utilisent le même port, il faut donc fermer l'une avant d'ouvrir l'autre.
+
+Dans une autre fenêtre, depuis le dossier de Livra, `flutter pub get`, puis :
+
+```powershell
+# Application du livreur, dans Chrome
+flutter run -d chrome --web-port 5174 --dart-define=API_URL=http://localhost:8000
+# Application du livreur, dans l'émulateur Android
+flutter run --dart-define=API_URL=http://10.0.2.2:8000
+# Administration
+flutter run -d chrome -t lib/main_admin.dart --web-port 5173 --dart-define=API_URL=http://localhost:8000
+```
+
+Sans `API_URL`, Livra tourne avec ses propres données fictives. Le livreur s'y connecte avec un **numéro de téléphone** : un compte créé avec un email dans l'ancienne application n'y ouvre pas de session. L'administrateur est celui de l'étape 4.
+
 ### Vérifier l'installation
 
 | Partie | Commandes | Résultat attendu |
@@ -139,7 +156,8 @@ Ouvrir http://localhost:5173 et se connecter avec l'administrateur créé à l'�
 
 ```
 api/        API : comptes, signalements, calcul des tournées
-  app/        le code ; app/routes/ contient une partie de l'API par fichier
+  app/        le code ; app/routes/ contient une partie de l'API par fichier,
+              app/v1/ l'API de l'application Flutter
   tests/      les tests
   migrations/ les changements successifs de la base
 mobile/     Application du livreur
@@ -158,6 +176,7 @@ Dans l'API, les fichiers à connaître :
 | `app/modeles.py` | Les tables |
 | `app/moteur.py` | Choix de l'ordre de passage |
 | `app/validation.py` | Décompte des signalements |
+| `app/tournees.py` | Ce que les deux API font de la même façon sur une tournée |
 | `app/carte.py` | Seul contact avec Valhalla |
 | `app/securite.py` | Mots de passe, sessions, droits d'accès |
 | `app/courriels.py` | Envoi des emails |
@@ -185,13 +204,17 @@ erDiagram
     LIVREUR {
         uuid id PK
         text nom "vide si compte fermé"
-        text email "vide si compte fermé"
+        int numero "court, montré dans l'administration"
+        text email "ou telephone ; vide si compte fermé"
+        text telephone "+228..., vide si compte fermé"
         text mot_de_passe_hache "vide si compte fermé"
+        date date_inscription
         text engin "MOTO, VOITURE"
         text statut_compte "ACTIF, SUSPENDU"
         text motif_suspension
         bool consentement_gps
         date date_consentement
+        text version_consentement "texte accepté"
         date date_fermeture
     }
     TOURNEE {
@@ -207,9 +230,12 @@ erDiagram
         uuid id PK
         uuid tournee_id FK
         text libelle_repere "vide une fois effacé"
+        text quartier "vide une fois effacé"
         float latitude "vide une fois effacée"
         float longitude "vide une fois effacée"
         text priorite "URGENT, NON_URGENT"
+        int urgence "1 à 5 ; URGENT à partir de 4"
+        float distance_km "trajet prévu jusqu'au point"
         int rang_passage
         text acces "NORMAL, ROUTE_DEGRADEE, INACCESSIBLE"
         text statut "A_LIVRER, LIVRE, CLIENT_ABSENT"
@@ -222,6 +248,7 @@ erDiagram
         json trace_geo_json
         float distance_km
         int duree_min
+        float calcul_s "durée du calcul"
     }
     SIGNALEMENT {
         uuid id PK
@@ -280,6 +307,8 @@ erDiagram
         text jeton_hache PK
         uuid livreur_id FK
         date expire_le
+        text renouvellement_hache "application Flutter seulement"
+        date renouvellement_expire_le
     }
     SESSION_ADMINISTRATEUR {
         text jeton_hache PK
@@ -298,19 +327,23 @@ Trois tables n'ont pas de lien avec les autres :
 
 La base refuse elle-même, sans compter sur le code :
 
-- deux comptes avec le même email ;
+- deux comptes avec le même email ou le même téléphone ;
+- un compte ouvert sans email ni téléphone ;
+- une urgence hors de 1 à 5, ou qui contredit la priorité ;
 - deux tournées non terminées pour un livreur ;
 - deux itinéraires pour une tournée ;
 - une voie interdite sans engin ;
 - la suppression d'un signalement ;
-- un compte fermé qui garderait un nom, un email ou un mot de passe ;
+- un compte fermé qui garderait un nom, un email, un téléphone ou un mot de passe ;
 - un lieu de livraison à moitié effacé.
 
-**Les anciens lieux s'effacent seuls** (`app/conservation.py`), au démarrage de l'API puis une fois par jour : ceux des tournées terminées depuis plus de 12 mois. Fermer un compte efface aussitôt les siens. Le nom du lieu, sa position et le tracé disparaissent ; dates, colis et kilomètres restent.
+**Les anciens lieux s'effacent seuls** (`app/conservation.py`), au démarrage de l'API puis une fois par jour : ceux des tournées terminées depuis plus de 12 mois. Fermer un compte efface aussitôt les siens. Le nom du lieu, son quartier, sa position et le tracé disparaissent ; dates, colis et kilomètres restent.
 
 ## 5. API
 
 La description complète, avec les données échangées et un bouton d'essai, est sur http://127.0.0.1:8000/docs quand l'API tourne.
+
+L'API a deux portes sur la même base et le même calcul : celle de `mobile/` et `web/`, décrite ici, et [celle de l'application Flutter](#application-flutter-v1), sous `/v1`.
 
 **Règles communes**
 
@@ -383,6 +416,50 @@ Toutes ces adresses commencent par `/administration`.
 
 `GET /sante` dit si l'API joint la base.
 
+### Application Flutter (`/v1`)
+
+Ces adresses suivent le format attendu par Livra, différent du reste :
+
+- noms en `snake_case`, codes en minuscules (`moto`, `client_absent`), positions en `lat` et `lng` ;
+- listes par pages : `{ "elements": [...], "page": 1, "total": 42 }` ;
+- dans une erreur, `champs` donne un message par champ : `{ "telephone": "..." }`.
+
+| Demande | Effet |
+|---|---|
+| `POST /v1/auth/inscription`, `/connexion`, `/deconnexion` | Compte et session, avec un numéro de téléphone |
+| `POST /v1/auth/renouveler` | Donne un nouveau jeton d'accès |
+| `GET /v1/config` | Réglages dont le téléphone a besoin |
+| `GET`, `PATCH /v1/moi` | Lit ou change le nom, le téléphone et l'engin |
+| `POST /v1/moi/mot-de-passe` | Change le mot de passe et déconnecte les autres téléphones |
+| `POST /v1/moi/consentement` | Donne l'accord à la géolocalisation |
+| `GET /v1/moi/resume` | Colis, kilomètres et tournées de la semaine, du mois ou depuis le début |
+| `GET /v1/lieux` | Cherche un lieu, ou ceux autour d'un point |
+| `GET /v1/rues/proches`, `GET /v1/rues/{id}` | Les rues autour du livreur, leur état et leurs signalements |
+| `POST /v1/signalements` | Envoie un signalement et rend le décompte |
+| `POST /v1/tournees` | Crée et calcule une tournée d'un seul coup |
+| `GET /v1/tournees`, `/en-cours`, `/{id}` | Historique, tournée en cours, détail |
+| `POST /v1/tournees/{id}/recalcul` | Recalcule, avec un colis en plus ou en moins si besoin |
+| `PATCH /v1/tournees/{id}/arrets/{id}` | Marque un colis, ou annule le marquage |
+| `POST /v1/tournees/{id}/terminer` | Archive la tournée |
+
+Pour l'équipe, sous `/v1/admin` :
+
+| Demande | Effet |
+|---|---|
+| `POST /auth/connexion`, `/auth/deconnexion` | Session de l'administrateur |
+| `GET /statistiques` | Chiffres d'usage, jour par jour et par heure |
+| `GET /signalements` | Les signalements regroupés par rue et par problème |
+| `GET /comptes`, `POST`, `DELETE /comptes/{id}/suspension` | Cherche un livreur, le suspend ou le réactive |
+| `GET`, `PUT /reglages` | Lit ou change les réglages |
+| `GET /maintenance` | Version de l'API et erreurs des dernières 24 heures |
+
+Ce qui change par rapport à l'autre API :
+
+- **Créer** une tournée enregistre et calcule ensemble. Si la carte est en panne, rien n'est enregistré et Livra garde les colis. Une tournée dont aucun colis n'est marqué est remplacée.
+- **Terminer** est une demande à part : marquer le dernier colis n'archive rien, pour laisser le temps d'annuler.
+- **Distance** : Livra ne la mesure pas. L'API garde la somme des trajets prévus.
+- **Demande renvoyée** après une coupure : elle n'ajoute, ne retire et ne marque rien deux fois.
+
 ## 6. Comptes et accès
 
 | Règle | Valeur |
@@ -390,6 +467,7 @@ Toutes ces adresses commencent par `/administration`.
 | Mot de passe | 8 caractères au moins, gardé haché |
 | Mots de passe refusés | 5 en 15 minutes, puis il faut attendre |
 | Session d'un livreur | 30 jours, prolongée à l'usage |
+| Session d'un livreur dans Livra | Jeton d'accès de 15 minutes, renouvelé seul pendant 30 jours, prolongés à l'usage |
 | Session d'un administrateur | 12 heures |
 | Code par email | 6 chiffres, 15 minutes, 5 essais, un envoi par minute et cinq par heure |
 | Invitation d'un administrateur | 24 heures |
@@ -405,10 +483,12 @@ Ce que nous gardons et pourquoi : [données personnelles](donnees_personnelles.m
 
 1. **Lire le terrain** : routes dégradées, voies interdites à l'engin du livreur, embouteillages probables à cette heure.
 2. **Demander à Valhalla les temps de trajet** entre tous les points, sans les routes écartées.
-3. **Choisir l'ordre** : le colis urgent atteint le plus vite, puis le suivant depuis ce point, et ainsi de suite. Les autres colis viennent ensuite, selon la même règle.
+3. **Choisir l'ordre** : le colis urgent atteint le plus vite, puis le suivant depuis ce point, et ainsi de suite. Les autres colis viennent ensuite, selon la même règle. Dans Livra, l'urgence va de 1 à 5 : le calcul finit un niveau avant de passer au suivant, et 4 et 5 comptent comme « urgent ».
 4. **Demander le chemin** complet et l'enregistrer.
 
 **Embouteillage.** La route n'est pas interdite : le temps du trajet est multiplié par 1,5, comparé au détour, et le plus rapide des deux est gardé. Exemple : A est à 6 minutes, mais à 9 avec l'embouteillage et à 10 par le détour ; B est à 8 minutes. On va d'abord en B.
+
+Livra permet d'ajouter une pénalité en minutes. Elle s'ajoute après la multiplication : avec 2 minutes, le trajet de 6 minutes en vaut 11. Au départ, elle est à 0.
 
 **Point difficile à atteindre.** S'il faut passer par une route dégradée, il reste dans l'ordre, avec un avertissement. S'il n'y a que des voies interdites à l'engin, il est déclaré inaccessible.
 
@@ -433,7 +513,7 @@ stateDiagram-v2
 |---|---|---|
 | Route dégradée | Écartée pour tous | La même route |
 | Voie interdite | Écartée pour cet engin | La même route et le même engin |
-| Embouteillage | Trajet pénalisé | La même route, le même jour de la semaine, la même heure |
+| Embouteillage | Trajet pénalisé | La même route, le même jour de la semaine, la même tranche d'une heure (30 minutes ou 2 heures si on le règle dans Livra) |
 | Route praticable | Lève ou contredit les autres | |
 
 - « Praticable » lève l'état dégradé pour tous, l'interdiction seulement pour l'engin de son auteur, et l'embouteillage seulement s'il est déclaré ce même jour de la semaine, à cette même heure.
@@ -469,6 +549,17 @@ L'adresse de l'API se trouve toute seule pendant les essais. Pour une version pu
 
 Un changement vaut pour le prochain signalement et le prochain calcul.
 
+L'administration de Livra règle aussi :
+
+| Paramètre | Au départ | Sens |
+|---|---|---|
+| Tranche horaire | 60 min | Durée d'un créneau d'embouteillage : 30, 60 ou 120 |
+| Pénalité en minutes | 0 | S'ajoute au trajet embouteillé, après la multiplication |
+| Temps de calcul maximal | 15 s | Temps que le téléphone attend un calcul |
+| Seuil de la méthode approchée | 10 | Gardé, mais sans effet : notre moteur n'a qu'une méthode |
+
+Elle ne montre ni le multiplicateur, ni la durée d'un arrêt : ils se règlent dans `web/`.
+
 ## 11. Entretien
 
 | Besoin | Où |
@@ -488,5 +579,7 @@ Un changement vaut pour le prochain signalement et le prochain calcul.
 | « Le service de carte ne répond pas » | Docker Desktop est fermé, ou Valhalla n'a pas fini de démarrer |
 | La recherche ne trouve aucun lieu | `python -m app.chargement` n'a pas été lancé |
 | L'application dans Chrome ne joint pas l'API | Elle doit être sur le port 5174 |
+| Livra affiche des données inconnues | `API_URL` manque dans la commande : elle utilise ses données fictives |
+| Livra refuse un compte existant | Ce compte a été créé avec un email. S'inscrire avec un téléphone |
 | Le port 8000 est pris | Une autre API tourne déjà : l'arrêter avec `Ctrl + C` |
 | Aucun code par email | Compte Gmail à régler dans `api/.env`, avec un mot de passe d'application |

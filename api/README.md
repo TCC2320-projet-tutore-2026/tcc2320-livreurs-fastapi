@@ -38,6 +38,8 @@ fastapi dev main.py
 
 L'API tourne sur http://127.0.0.1:8000 et sa documentation sur http://127.0.0.1:8000/docs. http://127.0.0.1:8000/sante dit si elle joint bien la base.
 
+L'application Flutter (Livra) utilise les adresses `/v1` de cette même API. Pour la lancer : [documentation technique](../docs/documentation_technique.md#étape-7-lapplication-flutter-livra).
+
 Montrer l'application avec des données inventées (huit livreurs, leurs tournées et leurs signalements) :
 
 ```powershell
@@ -72,7 +74,7 @@ La restaurer dans une base neuve, sans toucher à l'actuelle, puis mettre son no
 & "C:\Program Files\PostgreSQL\18\bin\pg_restore.exe" -U postgres --exit-on-error -d tcc2320_restauree tcc2320.dump
 ```
 
-Ce fichier contient les emails et les positions des livreurs : ne jamais l'envoyer ni le commiter. Faire une sauvegarde avant chaque `alembic upgrade head` sur une base qui sert.
+Ce fichier contient les emails, les téléphones et les positions des livreurs : ne jamais l'envoyer ni le commiter. Faire une sauvegarde avant chaque `alembic upgrade head` sur une base qui sert.
 
 Lancer les tests (ils n'utilisent que la base `tcc2320_test`) :
 

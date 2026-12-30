@@ -34,6 +34,8 @@ Le plan complet, en 22 étapes, est dans `CHECKPOINT.md` à la racine. Ce fichie
 | `mobile/` | Application du livreur, Android seulement | Flutter 3.50, Dart 3.14 | Google Play |
 | `web/` | Page d'administration, réservée au groupe | React 19, TypeScript 6, Vite 8 | Vercel |
 
+L'application Flutter « Livra » (livreur et administration) est dans un autre dépôt, `tcc2320_front_end_flutter`, et utilise l'API sous `/v1`. L'utilisateur l'a choisie comme frontend de ce serveur le 30 décembre 2026 ; `mobile/` et `web/` restent et fonctionnent toujours.
+
 - Mobile et web ne parlent qu'à l'API, jamais à la base. Seule exception : le mobile charge le fond de carte directement auprès du service cartographique.
 - Tout calcul de tournée se fait sur le serveur (EF7.6). Le téléphone détecte l'écart au chemin et demande le recalcul.
 - `mobile/web/` ne sert qu'à tester dans un navigateur ; ce n'est pas une cible de livraison.
@@ -98,6 +100,12 @@ Points que les documents laissent ouverts ou contradictoires.
 - **Durée de vie des lieux** (`app/conservation.py`) : douze mois après la fin d'une tournée, ou à la fermeture du compte, le libellé et la position de ses points deviennent vides et les étapes de son tracé perdent leur contenu. Les lignes restent, car l'historique et les statistiques les comptent. L'API s'en charge au démarrage puis chaque jour ; `GET /tournees/{id}` rend alors `points` vide. Une tournée non terminée n'est pas touchée.
 - **Responsable des données** : le groupe TCC2320. L'adresse de contact manque encore dans `lib/ecrans/donnees.dart` : l'utilisateur la donnera avant la publication. Ne pas écrire l'adresse Gmail actuelle dans le dépôt.
 - **Envoi des emails : Gmail**, avec un compte dédié au projet, par `smtp.gmail.com` et un mot de passe d'application rangé dans `api/.env`. Tous les envois passent par `app/courriels.py`, en tâche de fond (`BackgroundTasks`) ; les tests remplacent Gmail et lisent les emails dans la fixture `boite_mail` (l'offre gratuite de Render bloque le SMTP, à revoir au déploiement).
+- **API de Livra (`app/v1/`)** : son format vient de son client (`depot_http.dart`, `depot_admin_http.dart` dans son dépôt), qui fait foi. Ne pas le changer d'un seul côté. Elle n'a ni moteur ni règle à elle : tout passe par `moteur.py`, `validation.py` et `app/tournees.py`.
+- **Compte par téléphone** : un livreur a un email (ancienne application) ou un téléphone au format `+228...` (Livra), jamais aucun des deux. Livra n'a pas de « mot de passe oublié ».
+- **Urgence de 1 à 5** : étend RG2 sans la contredire. Le moteur finit un niveau avant le suivant ; `URGENT` vaut 4 et 5, `NON_URGENT` 1 à 3, et la base refuse un désaccord entre `priorite` et `urgence`.
+- **Pénalité en minutes** : s'ajoute après `facteurPenalite` ; 0 au départ, donc l'exemple du dossier reste vrai.
+- **Tranche horaire** : 30, 60 ou 120 minutes. La changer ne réécrit pas les plages déjà validées.
+- **Tournée dans Livra** : créée et calculée en une fois, rien n'est gardé si la carte est en panne ; archivée par une demande à part ; la distance est la somme des trajets prévus.
 - **Rapports du groupe** : seuls les PDF sont dans `docs/`. Les fichiers Word, pour les modifier, sont gardés hors du dépôt par l'utilisateur.
 
 **Pas de déploiement pour l'instant** : tout tourne en local. Ne pas proposer ni préparer d'hébergement tant que ce n'est pas demandé ; les questions de production (Valhalla, emails) se régleront à ce moment-là.
@@ -149,23 +157,23 @@ Mesuré à l'étape 2, version 3.9.3, carte du Togo.
 
 Chaque classe donne une table, sauf `MoteurOptimisation`, qui ne conserve rien. Identifiants en UUID, sauf `Parametres` (entier, une seule ligne).
 
-- `Livreur` : nom, email, motDePasseHache, engin, statutCompte, motifSuspension, consentementGPS, dateConsentement, dateFermeture
+- `Livreur` : numero, nom, email, telephone, motDePasseHache, engin, statutCompte, motifSuspension, consentementGPS, dateConsentement, versionConsentement, dateInscription, dateFermeture
 - `Administrateur` : nom, email, motDePasseHache
 - `Tournee` (livreur) : dateCreation, dateFin, statut, engin, distanceParcourueKm
-- `PointLivraison` (tournée) : libelleRepere, latitude, longitude, priorite, rangPassage, acces, statut, ajouteLe
+- `PointLivraison` (tournée) : libelleRepere, quartier, latitude, longitude, priorite, urgence, distanceKm, rangPassage, acces, statut, ajouteLe
 - `DecisionCompte` (livreur, administrateur) : nomAdministrateur, type, motif, priseLe
-- `Itineraire` (tournée, 0 ou 1) : calculeLe, traceGeoJson, distanceKm, dureeMin
+- `Itineraire` (tournée, 0 ou 1) : calculeLe, traceGeoJson, distanceKm, dureeMin, calculS
 - `Route` : identifiantExterne, nomVoie, traceGeoJson, etat, interditeMoto, interditeVoiture
 - `PlageEmbouteillage` (route) : jour, heureDebut, heureFin
 - `Signalement` (livreur, route) : type, enginConcerne, latitude, longitude, horodatage, statut, valideLe
 - `Parametres` : voir le tableau plus bas
 - `CodeOtp` (livreur ou administrateur) : codeHache, creeLe, expireLe, utiliseLe, essais
-- `SessionLivreur` (livreur) : jetonHache, expireLe
+- `SessionLivreur` (livreur) : jetonHache, expireLe, renouvellementHache, renouvellementExpireLe (les deux derniers pour Livra seulement)
 - `SessionAdministrateur` (administrateur) : jetonHache, expireLe
 - `EchecConnexion` : emailHache, horodatage
 - `LieuRepere` : identifiantExterne, nom, nomRecherche (minuscules, sans accents), categorie, latitude, longitude
 
-`CodeOtp`, `SessionLivreur`, `SessionAdministrateur`, `EchecConnexion`, `LieuRepere`, `DecisionCompte`, `Livreur.dateFermeture`, `PointLivraison.ajouteLe` (ordre de saisie, avant tout calcul), `PointLivraison.acces` (constaté par le dernier calcul) et `Signalement.valideLe` (reste rempli après `LEVE`) ont été ajoutés pendant la réalisation ; le cahier des charges n'en parle pas. Un compte fermé garde sa ligne, avec nom, email et mot de passe vidés.
+`CodeOtp`, `SessionLivreur`, `SessionAdministrateur`, `EchecConnexion`, `LieuRepere`, `DecisionCompte`, `Livreur.dateFermeture`, `PointLivraison.ajouteLe` (ordre de saisie, avant tout calcul), `PointLivraison.acces` (constaté par le dernier calcul) et `Signalement.valideLe` (reste rempli après `LEVE`) ont été ajoutés pendant la réalisation ; le cahier des charges n'en parle pas. Un compte fermé garde sa ligne, avec nom, email, téléphone et mot de passe vidés. Les champs propres à Livra viennent de la migration `9c41d7e05b2a`.
 
 | Type | Valeurs |
 |---|---|
@@ -181,7 +189,7 @@ Chaque classe donne une table, sauf `MoteurOptimisation`, qui ne conserve rien. 
 | JourSemaine | LUNDI à DIMANCHE |
 | TypeDecision | SUSPENSION, REACTIVATION |
 
-À garantir dans la base, pas seulement dans le code : email unique par livreur ; une seule tournée non archivée par livreur ; un seul itinéraire par tournée, remplacé à chaque recalcul ; `enginConcerne` obligatoire pour `VOIE_INTERDITE` ; aucune suppression de signalement (déclencheur). Chaque règle a son test de refus dans `api/tests/test_modeles.py` ; en ajouter un avec chaque nouvelle contrainte.
+À garantir dans la base, pas seulement dans le code : email et téléphone uniques par livreur ; une seule tournée non archivée par livreur ; un seul itinéraire par tournée, remplacé à chaque recalcul ; `enginConcerne` obligatoire pour `VOIE_INTERDITE` ; aucune suppression de signalement (déclencheur). Chaque règle a son test de refus dans `api/tests/test_modeles.py` ; en ajouter un avec chaque nouvelle contrainte.
 
 Alembic ne détecte pas un changement de valeurs dans une énumération ni de contrainte `CHECK` : écrire ces migrations à la main.
 
@@ -194,6 +202,12 @@ Paramètres modifiables par l'administrateur, à lire en base et jamais en dur :
 | facteurPenalite | 1,5 | multiplie la durée d'un trajet embouteillé |
 | dureeArretMin | 5 | minutes par arrêt |
 | ecartMaxMetres | 50 | écart au chemin, constaté trois fois de suite, avant recalcul |
+| trancheHoraireMin | 60 | durée d'un créneau d'embouteillage (30, 60 ou 120) |
+| penaliteMin | 0 | minutes ajoutées à un trajet embouteillé, après le facteur |
+| tempsCalculMaxS | 15 | temps que Livra attend un calcul |
+| seuilMethodeApprochee | 10 | montré par Livra, sans effet : le moteur n'a qu'une méthode |
+
+`modifiePar` et `modifieLe` gardent l'auteur et la date du dernier changement.
 
 ## Règles métier à ne pas casser
 
@@ -245,16 +259,17 @@ Le même pour le web et le mobile, choisi par l'utilisateur. Pas encore de nom n
 ## Conventions de code
 
 - Vocabulaire métier en français, avec les noms du modèle ci-dessus (`Tournee`, `PointLivraison`), sans accents dans les identifiants. Textes affichés en français.
-- `snake_case` en Python et en base ; `camelCase` en Dart, en TypeScript et dans le JSON de l'API.
+- `snake_case` en Python et en base ; `camelCase` en Dart, en TypeScript et dans le JSON de l'API, sauf sous `/v1`, qui est en `snake_case` avec des codes en minuscules.
 - Dates stockées en UTC avec fuseau (Lomé est à UTC+0 toute l'année).
 - **API, organisation** : `main.py` assemble l'application ; `app/routes/` contient un fichier par domaine, `app/base.py` la session (`SessionBase`), `app/modeles.py` les tables, `app/enumerations.py` les types et statuts, `app/configuration.py` les réglages. Dans les tests, utiliser les fixtures `client` et `session`, annulées après chaque test, et `inscrire()`, qui crée un livreur connecté. Valhalla y est remplacé par un faux (`test_carte.py`) ; `test_carte_reelle.py` parle au vrai et s'ignore s'il est éteint.
 - **API, erreurs** : lever `ErreurApi(statut, code, message)`. Toute erreur sort sous la forme `{code, message, champs}`, en français (`app/erreurs.py`).
 - **API, accès** : toute route demande `LivreurConnecte` (`app/securite.py`), qui refuse aussi un compte suspendu, ou `LivreurLocalise` si elle reçoit la position du livreur : elle exige en plus le consentement. Les routes d'administration demandent `AdministrateurConnecte`. Une route volontairement ouverte s'ajoute à `ROUTES_OUVERTES` dans `api/tests/test_comptes.py`, sinon un test échoue. Le jeton est une valeur aléatoire dont seule l'empreinte est en base, valable 30 jours et prolongée à l'usage.
 - **API, données d'un livreur** : filtrer toujours sur `livreur_id` ; ce qui est à un autre répond 404, comme s'il n'existait pas. Toute modification d'une tournée passe par `_tournee_du_livreur(..., modifier=True)`, qui la verrouille.
-- **API, positions** : couples `(latitude, longitude)` partout dans le code, `[longitude, latitude]` seulement dans le GeoJSON. Une position reçue passe dans le corps d'un POST, jamais dans l'adresse, que le serveur écrit dans son journal.
+- **API, positions** : couples `(latitude, longitude)` partout dans le code, `[longitude, latitude]` seulement dans le GeoJSON. Une position reçue passe dans le corps d'un POST, jamais dans l'adresse. Deux exceptions imposées par Livra, `/v1/lieux` et `/v1/rues/proches` : le filtre `SansParametres` (`main.py`) retire du journal tout ce qui suit le « ? ».
 - **API, journal** : une erreur de la base n'y laisse que son type et son emplacement (`hide_parameters`, `erreur_de_la_base`), car le message de PostgreSQL cite la valeur refusée. Ne jamais y noter le message d'une erreur de la base ou de Valhalla.
 - **API, limites d'essais** : appeler `verrouiller_email` avant de compter, sinon des demandes simultanées contournent la limite.
-- **API, données échangées** : hériter de `Schema` (`app/schemas.py`), qui produit le camelCase et refuse les champs inconnus ; `Texte` pour tout texte saisi. Décrire les erreurs d'une route avec `responses=reponses_erreur(...)`.
+- **API, données échangées** : hériter de `Schema` (`app/schemas.py`), qui produit le camelCase et refuse les champs inconnus, ou de `SchemaV1` (`app/v1/schemas.py`) pour Livra ; `Texte` pour tout texte saisi. Décrire les erreurs d'une route avec `responses=reponses_erreur(...)`.
+- **API, tests de Livra** : `tests/outils.py` fournit `Livra` (un livreur connecté à `/v1`), `CarteAVolDOiseau` et `ajouter_route` ; la fixture `ouvrir` crée d'autres livreurs.
 - **API** : types partout, schémas Pydantic en entrée et en sortie. La logique du moteur et de la validation reste dans des fonctions testables sans HTTP.
 - **Web** : `erasableSyntaxOnly` interdit les `enum` TypeScript, utiliser des unions de chaînes ; `verbatimModuleSyntax` impose `import type`.
 - **Web, organisation** : `src/api.ts` est le seul contact avec l'API (types, jeton gardé dans l'onglet), `src/outils.ts` les hooks (`useDonnees`, `useEnvoi`), `src/composants.tsx` les pièces communes, puis un fichier par rubrique. Pas de routeur ni de bibliothèque de graphiques. Les tests remplacent l'API par `src/tests/faux-serveur.ts`.

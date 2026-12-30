@@ -88,7 +88,7 @@ Ces nombres se règlent dans la page d'administration. Un signalement n'expire j
 
 ### Les données personnelles
 
-Sans l'accord du livreur, sa position n'est pas utilisée. Elle n'est envoyée au serveur que pour un calcul ou un signalement, jamais en continu. Les lieux et les trajets sont effacés douze mois après la fin d'une tournée, ou à la fermeture du compte. Voir [données personnelles](docs/donnees_personnelles.md).
+Sans l'accord du livreur, sa position n'est pas utilisée. Elle n'est envoyée au serveur que quand il en a besoin pour répondre, par exemple pour un calcul ou un signalement, jamais en continu. Les lieux et les trajets sont effacés douze mois après la fin d'une tournée, ou à la fermeture du compte. Voir [données personnelles](docs/donnees_personnelles.md).
 
 ## Technologies
 
@@ -165,6 +165,21 @@ Elle s'ouvre sur http://localhost:5173.
 
 Pour travailler avec ses propres données, ou si quelque chose bloque, suivre la [documentation technique](docs/documentation_technique.md#2-installation).
 
+### Avec l'application Flutter (Livra)
+
+Livra, dans le dépôt [tcc2320_front_end_flutter](https://github.com/TCC2320-projet-tutore-2026/tcc2320_front_end_flutter), réunit l'application du livreur et l'administration. Elle utilise la même API et remplace les étapes 4 et 5. Depuis son dossier, après `flutter pub get` :
+
+```powershell
+# Application du livreur, dans Chrome
+flutter run -d chrome --web-port 5174 --dart-define=API_URL=http://localhost:8000
+# Application du livreur, dans l'émulateur Android
+flutter run --dart-define=API_URL=http://10.0.2.2:8000
+# Administration
+flutter run -d chrome -t lib/main_admin.dart --web-port 5173 --dart-define=API_URL=http://localhost:8000
+```
+
+Le livreur s'y connecte avec un téléphone : `python -m app.demonstration` affiche le numéro et le mot de passe à utiliser. Si la base de démonstration date d'avant, la recréer avec `--neuve`.
+
 ## Lancer les tests
 
 Ceux de l'API demandent une base vide, à créer une seule fois :
@@ -175,7 +190,7 @@ Ceux de l'API demandent une base vide, à créer une seule fois :
 
 | Dossier | Commandes | Tests |
 |---|---|---|
-| `api/` | `pytest` (environnement activé) | 351 |
+| `api/` | `pytest` (environnement activé) | 425 |
 | `mobile/` | `flutter analyze`, `flutter test` | 119 |
 | `web/` | `pnpm lint`, `pnpm test`, `pnpm build` | 18 |
 
