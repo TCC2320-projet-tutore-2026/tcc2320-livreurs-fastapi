@@ -592,6 +592,32 @@ def test_marquer_annuler_terminer(session: Session, livra: Livra) -> None:
     assert livra.recalculer(tournee["id"], "ecart").status_code == 409
 
 
+def test_terminer_avec_ses_mesures(session: Session, livra: Livra) -> None:
+    def finir(**mesures: Any) -> Response:
+        tournee = livra.creer(colis("A", 1)).json()
+        livra.marquer(tournee["id"], tournee["arrets"][0]["id"], "livre")
+        ouverte = session.get_one(Tournee, UUID(tournee["id"]))
+        ouverte.date_creation -= timedelta(hours=2)
+        session.commit()
+        return livra.appeler("POST", f"/tournees/{tournee['id']}/terminer", mesures)
+
+    # Sans réseau pendant une heure : la fin est celle de la dernière livraison.
+    il_y_a_une_heure = datetime.now(UTC) - timedelta(hours=1)
+    fin = finir(distance_km=7.25, fin=il_y_a_une_heure.isoformat()).json()
+    assert fin["distance_km"] == 7.25
+    assert datetime.fromisoformat(fin["fin"]) == il_y_a_une_heure
+    assert fin["duree_min"] == 60
+
+    # Une horloge fausse ne donne ni une fin future, ni une fin avant le début.
+    for decalage in (timedelta(days=3), timedelta(days=-3)):
+        fin = finir(fin=(datetime.now(UTC) + decalage).isoformat()).json()
+        assert fin["debut"] <= fin["fin"]
+        assert datetime.fromisoformat(fin["fin"]) <= datetime.now(UTC)
+        assert fin["distance_km"] == pytest.approx(1, abs=0.05)
+
+    assert finir(distance_km=-1).status_code == 422
+
+
 def test_tournee_d_un_autre(livra: Livra, ouvrir: Callable[..., Livra]) -> None:
     tournee = livra.creer(colis("A", 1)).json()
     autre = ouvrir()

@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query
-from pydantic import Field
+from pydantic import AwareDatetime, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -78,6 +78,15 @@ class Recalcul(SchemaV1):
 
 class Marquage(SchemaV1):
     statut: StatutArret
+
+
+class Fin(SchemaV1):
+    """Ce que le téléphone a mesuré, jamais la suite des positions."""
+
+    distance_km: Annotated[float, Field(ge=0, le=1000, allow_inf_nan=False)] | None = None
+    fin: AwareDatetime | None = Field(
+        default=None, description="Heure de la dernière livraison, si le réseau manquait"
+    )
 
 
 class ArretPrevu(SchemaV1):
@@ -508,10 +517,14 @@ def marquer_un_arret(
 
 @routeur.post("/{tournee_id}/terminer", responses=reponses_erreur(401, 403, 404))
 def terminer(
-    tournee_id: uuid.UUID, livreur: LivreurConnecte, session: SessionBase
+    tournee_id: uuid.UUID,
+    livreur: LivreurConnecte,
+    session: SessionBase,
+    donnees: Fin | None = None,
 ) -> TourneeDecrite:
-    """Peut être renvoyé sans risque. L'application ne mesure pas la distance : on garde
-    la somme des trajets prévus."""
+    """Peut être renvoyé sans risque. Sans distance mesurée, on garde la somme des
+    trajets prévus."""
+    donnees = donnees or Fin()
     tournee = tournee_du_livreur(session, livreur, tournee_id, modifier=True)
     if tournee.statut != StatutTournee.ARCHIVEE:
         if not tournee.points or any(
@@ -521,8 +534,14 @@ def terminer(
                 422, "tournee_non_terminee", "Il reste des colis à livrer ou à marquer."
             )
         tournee.statut = StatutTournee.ARCHIVEE
-        tournee.date_fin = datetime.now(UTC)
-        tournee.distance_parcourue_km = sum(p.distance_km or 0 for p in tournee.points)
+        maintenant = datetime.now(UTC)
+        fin = donnees.fin or maintenant
+        # L'horloge du téléphone peut être fausse.
+        tournee.date_fin = min(max(fin, tournee.date_creation), maintenant)
+        tournee.distance_parcourue_km = donnees.distance_km
+        if donnees.distance_km is None:
+            prevues = (p.distance_km or 0 for p in tournee.points)
+            tournee.distance_parcourue_km = sum(prevues)
         session.commit()
     return _decrire(session, tournee)
 
