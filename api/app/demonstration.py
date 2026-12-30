@@ -44,12 +44,15 @@ from app.modeles import (
     Tournee,
 )
 from app.securite import hacher_mot_de_passe
+from app.v1.comptes import VERSION_CONSENTEMENT
 from app.validation import enregistrer_signalement
 
 SUFFIXE = "_demo"
 PORT = 8000
 MOT_DE_PASSE = "demo-livraisons"
 ADMINISTRATEUR = "admin@example.com"
+# Dans l'application Flutter, chacun se connecte avec son numéro : 01, 02, 03...
+TELEPHONE = "+228900000{:02d}"
 
 # Le premier est celui de la démonstration : sa tournée attend d'être calculée.
 LIVREURS = (
@@ -234,6 +237,7 @@ def _tournee_passee(
                 latitude=lieu.latitude,
                 longitude=lieu.longitude,
                 rang_passage=len(points) + 1,
+                distance_km=round(etape_km, 2),
                 statut=StatutLivraison.LIVRE
                 if hasard.random() < 0.88
                 else StatutLivraison.CLIENT_ABSENT,
@@ -273,12 +277,15 @@ def remplir(session: Session, maintenant: datetime) -> None:
         Livreur(
             nom=nom,
             email=f"{nom.split()[0].lower()}@example.com",
+            telephone=TELEPHONE.format(numero),
+            date_inscription=maintenant - timedelta(days=60),
             mot_de_passe_hache=hachage,
             engin=engin,
             consentement_gps=True,
             date_consentement=maintenant - timedelta(days=60),
+            version_consentement=VERSION_CONSENTEMENT,
         )
-        for nom, engin in LIVREURS
+        for numero, (nom, engin) in enumerate(LIVREURS, start=1)
     ]
     session.add_all(livreurs)
     session.flush()
@@ -377,7 +384,8 @@ def main() -> None:
             session.commit()
     print(
         f"\nBase de démonstration prête : {adresse.database}\n"
-        f"  Livreur        : kossi@example.com\n"
+        f"  Livreur        : kossi@example.com, ou {TELEPHONE.format(1)} dans l'application"
+        " Flutter\n"
         f"  Administrateur : {ADMINISTRATEUR}\n"
         f"  Mot de passe   : {MOT_DE_PASSE} (le même pour tous)\n"
     )
