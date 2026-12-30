@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
@@ -16,6 +18,25 @@ from app.routes import (
     signalements,
     tournees,
 )
+from app.v1 import routeur as routeur_v1
+
+
+
+class SansParametres(logging.Filter):
+    """L'application Flutter met une position dans l'adresse (/v1/lieux, /v1/rues/proches).
+
+    Le journal d'uvicorn garde donc le chemin sans ce qui suit le « ? ».
+    """
+
+    def filter(self, ligne: logging.LogRecord) -> bool:
+        if isinstance(ligne.args, tuple):
+            ligne.args = tuple(
+                a.partition("?")[0] if isinstance(a, str) else a for a in ligne.args
+            )
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(SansParametres())
 
 app = FastAPI(
     title="API d'optimisation des livraisons",
@@ -34,8 +55,13 @@ app.add_middleware(
         for adresse in (configuration.web_url, configuration.mobile_web_url)
         if adresse
     ],
-    allow_methods=["GET", "POST", "PUT", "DELETE"],
-    allow_headers=["Authorization", "Content-Type"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+    allow_headers=[
+        "Authorization",
+        "Content-Type",
+        "Idempotency-Key",
+        "X-App-Version",
+    ],
     max_age=3600,
 )
 app.include_router(sante.routeur)
@@ -47,3 +73,4 @@ app.include_router(rues.routeur)
 app.include_router(signalements.routeur)
 app.include_router(administrateurs.routeur)
 app.include_router(administration.routeur)
+app.include_router(routeur_v1)
