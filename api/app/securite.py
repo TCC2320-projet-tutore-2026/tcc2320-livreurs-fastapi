@@ -25,6 +25,8 @@ from app.modeles import (
 )
 
 DUREE_SESSION = timedelta(days=30)
+# Sous /v1, un jeton d'accès intercepté ne sert pas longtemps.
+DUREE_ACCES = timedelta(minutes=15)
 # Jamais prolongée : l'administration se fait sur un ordinateur, parfois partagé.
 DUREE_SESSION_ADMINISTRATEUR = timedelta(hours=12)
 ESSAIS_MAX = 5
@@ -69,7 +71,10 @@ def ouvrir_session(session: Session, livreur: Livreur) -> str:
     session.execute(
         delete(SessionLivreur).where(
             SessionLivreur.livreur_id == livreur.id,
-            SessionLivreur.expire_le <= maintenant,
+            func.coalesce(
+                SessionLivreur.renouvellement_expire_le, SessionLivreur.expire_le
+            )
+            <= maintenant,
         )
     )
     jeton = secrets.token_urlsafe(32)
@@ -83,10 +88,51 @@ def ouvrir_session(session: Session, livreur: Livreur) -> str:
     return jeton
 
 
-def fermer_sessions(session: Session, livreur: Livreur) -> None:
-    session.execute(
-        delete(SessionLivreur).where(SessionLivreur.livreur_id == livreur.id)
+def ouvrir_session_renouvelable(session: Session, livreur: Livreur) -> tuple[str, str]:
+    """Renvoie le jeton d'accès, court, et celui de renouvellement."""
+    acces = ouvrir_session(session, livreur)
+    session.flush()
+    renouvellement = secrets.token_urlsafe(32)
+    ouverte = session.get_one(SessionLivreur, empreinte(acces))
+    maintenant = datetime.now(UTC)
+    ouverte.expire_le = maintenant + DUREE_ACCES
+    ouverte.renouvellement_hache = empreinte(renouvellement)
+    ouverte.renouvellement_expire_le = maintenant + DUREE_SESSION
+    return acces, renouvellement
+
+
+def renouveler_session(session: Session, renouvellement: str) -> str:
+    """Renvoie un nouveau jeton d'accès ; l'ancien ne sert plus.
+
+    Le jeton de renouvellement reste le même, prolongé : si la réponse se perd sur le
+    réseau mobile, le téléphone peut redemander sans être déconnecté.
+    """
+    maintenant = datetime.now(UTC)
+    ouverte = session.scalar(
+        select(SessionLivreur)
+        .where(
+            SessionLivreur.renouvellement_hache == empreinte(renouvellement),
+            SessionLivreur.renouvellement_expire_le > maintenant,
+        )
+        .with_for_update()
     )
+    if ouverte is None:
+        raise ErreurApi(401, "session_expiree", "Reconnectez-vous.")
+    refuser_si_suspendu(session.get_one(Livreur, ouverte.livreur_id))
+    acces = secrets.token_urlsafe(32)
+    ouverte.jeton_hache = empreinte(acces)
+    ouverte.expire_le = maintenant + DUREE_ACCES
+    ouverte.renouvellement_expire_le = maintenant + DUREE_SESSION
+    return acces
+
+
+def fermer_sessions(
+    session: Session, livreur: Livreur, sauf: SessionLivreur | None = None
+) -> None:
+    conditions = [SessionLivreur.livreur_id == livreur.id]
+    if sauf is not None:
+        conditions.append(SessionLivreur.jeton_hache != sauf.jeton_hache)
+    session.execute(delete(SessionLivreur).where(*conditions))
 
 
 def ouvrir_session_administrateur(
@@ -183,7 +229,10 @@ def _session_ouverte(
     if not ouverte or ouverte.expire_le <= maintenant:
         raise _non_connecte()
     # Un livreur qui utilise l'application n'a jamais à se reconnecter.
-    if ouverte.expire_le - maintenant < DUREE_SESSION / 2:
+    if (
+        ouverte.renouvellement_hache is None
+        and ouverte.expire_le - maintenant < DUREE_SESSION / 2
+    ):
         ouverte.expire_le = maintenant + DUREE_SESSION
         session.commit()
     return ouverte

@@ -13,6 +13,7 @@ from sqlalchemy import (
     DateTime,
     Enum,
     ForeignKey,
+    Identity,
     Index,
     String,
     UniqueConstraint,
@@ -24,6 +25,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.base import Base
 from app.enumerations import (
+    URGENCES,
     AccesPoint,
     EtatRoute,
     JourSemaine,
@@ -66,8 +68,13 @@ class Livreur(Base):
 
     id: Mapped[Identifiant]
     nom: Mapped[str | None] = mapped_column(String(100))
+    # Un compte a un email ou un téléphone (« +22890123456 »), selon l'application.
     email: Mapped[str | None] = mapped_column(String(254))
+    telephone: Mapped[str | None] = mapped_column(String(16))
     mot_de_passe_hache: Mapped[str | None] = mapped_column(String(255))
+    # Désigne le livreur dans l'administration, sans montrer son nom.
+    numero: Mapped[int] = mapped_column(Identity(start=1001))
+    date_inscription: Mapped[Maintenant]
     engin: Mapped[TypeEngin] = mapped_column(_choix(TypeEngin, "engin"))
     statut_compte: Mapped[StatutCompte] = mapped_column(
         _choix(StatutCompte, "statut_compte"), default=StatutCompte.ACTIF
@@ -75,14 +82,19 @@ class Livreur(Base):
     motif_suspension: Mapped[str | None] = mapped_column(String(500))
     consentement_gps: Mapped[bool] = mapped_column(default=False)
     date_consentement: Mapped[Instant | None]
+    # Version du texte accepté, si l'application la précise.
+    version_consentement: Mapped[str | None] = mapped_column(String(20))
     date_fermeture: Mapped[Instant | None]
 
     __table_args__ = (
         Index("uq_livreur_email", func.lower(email), unique=True),
+        Index("uq_livreur_telephone", telephone, unique=True),
+        Index("uq_livreur_numero", numero, unique=True),
         CheckConstraint(
             "CASE WHEN date_fermeture IS NULL"
-            " THEN num_nulls(nom, email, mot_de_passe_hache) = 0"
-            " ELSE num_nonnulls(nom, email, mot_de_passe_hache) = 0 END",
+            " THEN num_nulls(nom, mot_de_passe_hache) = 0"
+            " AND num_nonnulls(email, telephone) > 0"
+            " ELSE num_nonnulls(nom, email, telephone, mot_de_passe_hache) = 0 END",
             name="identite",
         ),
         CheckConstraint(
@@ -107,6 +119,16 @@ class SessionLivreur(Base):
         ForeignKey("livreur.id", ondelete="CASCADE"), index=True
     )
     expire_le: Mapped[Instant]
+    # Seulement pour /v1 : le jeton d'accès y est court, celui-ci en redonne un autre.
+    renouvellement_hache: Mapped[str | None] = mapped_column(String(64), unique=True)
+    renouvellement_expire_le: Mapped[Instant | None]
+
+    __table_args__ = (
+        CheckConstraint(
+            "num_nulls(renouvellement_hache, renouvellement_expire_le) IN (0, 2)",
+            name="renouvellement",
+        ),
+    )
 
 
 class SessionAdministrateur(Base):
@@ -234,8 +256,13 @@ class PointLivraison(Base):
     libelle_repere: Mapped[str | None] = mapped_column(String(200))
     latitude: Mapped[float | None]
     longitude: Mapped[float | None]
+    quartier: Mapped[str | None] = mapped_column(String(100))
     priorite: Mapped[PrioriteColis] = mapped_column(
         _choix(PrioriteColis, "priorite"), default=PrioriteColis.NON_URGENT
+    )
+    # De 1 (peut attendre) à 5 (au plus vite) ; c'est elle que suit le moteur.
+    urgence: Mapped[int] = mapped_column(
+        default=lambda contexte: URGENCES[contexte.get_current_parameters()["priorite"]]
     )
     # Vide tant que la tournée n'a pas été calculée.
     rang_passage: Mapped[int | None]
@@ -246,12 +273,21 @@ class PointLivraison(Base):
     ajoute_le: Mapped[Instant] = mapped_column(
         server_default=func.clock_timestamp()
     )
+    # Trajet depuis l'arrêt précédent, d'après le dernier calcul qui le contenait.
+    distance_km: Mapped[float | None]
 
     __table_args__ = (
         _position_valide(),
         CheckConstraint(
-            "num_nulls(libelle_repere, latitude, longitude) IN (0, 3)", name="lieu"
+            "num_nulls(libelle_repere, latitude, longitude) IN (0, 3)"
+            " AND (libelle_repere IS NOT NULL OR quartier IS NULL)",
+            name="lieu",
         ),
+        CheckConstraint("urgence BETWEEN 1 AND 5", name="urgence"),
+        CheckConstraint(
+            "(priorite = 'URGENT') = (urgence >= 4)", name="priorite_urgence"
+        ),
+        CheckConstraint("distance_km >= 0", name="distance_km"),
         CheckConstraint("rang_passage >= 1", name="rang_passage"),
     )
 
@@ -269,6 +305,8 @@ class Itineraire(Base):
     trace_geo_json: Mapped[GeoJson]
     distance_km: Mapped[float]
     duree_min: Mapped[int]
+    # Temps mis par le serveur pour ce calcul.
+    calcul_s: Mapped[float | None]
 
     __table_args__ = (
         CheckConstraint("distance_km >= 0 AND duree_min >= 0", name="mesures"),
@@ -363,6 +401,15 @@ class Parametres(Base):
     facteur_penalite: Mapped[float] = mapped_column(default=1.5)
     duree_arret_min: Mapped[int] = mapped_column(default=5)
     ecart_max_metres: Mapped[int] = mapped_column(default=50)
+    # S'ajoute au facteur : un trajet engorgé dure « durée x facteur + minutes ».
+    penalite_min: Mapped[int] = mapped_column(default=0)
+    tranche_horaire_min: Mapped[int] = mapped_column(default=60)
+    # Le téléphone cesse d'attendre un calcul peu après ce temps.
+    temps_calcul_max_s: Mapped[int] = mapped_column(default=15)
+    # Gardé pour la page de réglages, sans effet : le moteur n'a qu'une méthode (RG2).
+    seuil_methode_approchee: Mapped[int] = mapped_column(default=10)
+    modifie_par: Mapped[str | None] = mapped_column(String(100))
+    modifie_le: Mapped[Instant | None]
 
     __table_args__ = (
         CheckConstraint("id = 1", name="ligne_unique"),
@@ -373,6 +420,12 @@ class Parametres(Base):
         CheckConstraint("facteur_penalite >= 1", name="facteur_penalite"),
         CheckConstraint("duree_arret_min >= 0", name="duree_arret_min"),
         CheckConstraint("ecart_max_metres > 0", name="ecart_max_metres"),
+        CheckConstraint("penalite_min >= 0", name="penalite_min"),
+        # Des tranches qui se partagent exactement une journée.
+        CheckConstraint(
+            "tranche_horaire_min IN (30, 60, 120)", name="tranche_horaire_min"
+        ),
+        CheckConstraint("temps_calcul_max_s > 0", name="temps_calcul_max_s"),
     )
 
 

@@ -1,7 +1,7 @@
 """Comptes repérés, paramètres et statistiques, réservés à notre groupe (SS9)."""
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter
@@ -92,7 +92,7 @@ class Reglages(Schema):
     ]
     duree_arret_min: Annotated[int, Field(ge=0, le=60, description="Minutes par arrêt")]
     ecart_max_metres: Annotated[
-        int, Field(ge=20, le=500, description="Écart au chemin avant un recalcul")
+        int, Field(ge=20, le=1000, description="Écart au chemin avant un recalcul")
     ]
 
 
@@ -124,7 +124,7 @@ def consulter_les_signalements_contredits(
     livreur_id: uuid.UUID, _: AdministrateurConnecte, session: SessionBase
 ) -> list[SignalementContredit]:
     """Du plus récent au plus ancien."""
-    livreur = _livreur(session, livreur_id)
+    livreur = livreur_ouvert(session, livreur_id)
     lignes = session.execute(
         select(Signalement, Route)
         .join(Route, Route.id == Signalement.route_id)
@@ -151,7 +151,7 @@ def consulter_les_decisions(
     livreur_id: uuid.UUID, _: AdministrateurConnecte, session: SessionBase
 ) -> list[Decision]:
     """Suspensions et réactivations du compte, de la plus récente à la plus ancienne."""
-    livreur = _livreur(session, livreur_id)
+    livreur = livreur_ouvert(session, livreur_id)
     decisions = session.scalars(
         select(DecisionCompte)
         .where(DecisionCompte.livreur_id == livreur.id)
@@ -168,7 +168,7 @@ def suspendre(
     session: SessionBase,
 ) -> EtatCompte:
     """Prend effet dès la prochaine demande du livreur (EF9.2, RG11)."""
-    livreur = _livreur(session, livreur_id, modifier=True)
+    livreur = livreur_ouvert(session, livreur_id, modifier=True)
     if livreur.motif_suspension != donnees.motif:
         _noter(session, livreur, auteur, TypeDecision.SUSPENSION, donnees.motif)
     livreur.statut_compte = StatutCompte.SUSPENDU
@@ -183,7 +183,7 @@ def suspendre(
 def reactiver(
     livreur_id: uuid.UUID, auteur: AdministrateurConnecte, session: SessionBase
 ) -> EtatCompte:
-    livreur = _livreur(session, livreur_id, modifier=True)
+    livreur = livreur_ouvert(session, livreur_id, modifier=True)
     if livreur.statut_compte == StatutCompte.SUSPENDU:
         _noter(session, livreur, auteur, TypeDecision.REACTIVATION)
     livreur.statut_compte = StatutCompte.ACTIF
@@ -211,7 +211,7 @@ def _noter(
     )
 
 
-def _livreur(
+def livreur_ouvert(
     session: Session, livreur_id: uuid.UUID, *, modifier: bool = False
 ) -> Livreur:
     requete = select(Livreur).where(
@@ -230,12 +230,14 @@ def consulter_les_parametres(_: AdministrateurConnecte, session: SessionBase) ->
 
 @routeur.put("/parametres", responses=reponses_erreur(401))
 def modifier_les_parametres(
-    donnees: Reglages, _: AdministrateurConnecte, session: SessionBase
+    donnees: Reglages, auteur: AdministrateurConnecte, session: SessionBase
 ) -> Reglages:
     """S'applique au prochain signalement et au prochain calcul (EF9.1, EF9.3)."""
     parametres = session.get_one(Parametres, 1)
     for nom, valeur in donnees.model_dump().items():
         setattr(parametres, nom, valeur)
+    parametres.modifie_par = auteur.nom
+    parametres.modifie_le = datetime.now(UTC)
     session.commit()
     return donnees
 

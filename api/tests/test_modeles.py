@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.base import Base
 from app.enumerations import (
     JourSemaine,
+    PrioriteColis,
     StatutCompte,
     StatutTournee,
     TypeEngin,
@@ -28,6 +29,7 @@ from app.modeles import (
     PlageEmbouteillage,
     PointLivraison,
     Route,
+    SessionLivreur,
     Signalement,
     Tournee,
 )
@@ -129,7 +131,40 @@ REFUS: dict[str, tuple[str, Creation]] = {
         "uq_livreur_email",
         lambda b: [livreur(email="KOSSI@exemple.tg")],
     ),
-    "compte ouvert sans email": ("ck_livreur_identite", lambda b: [livreur(email=None)]),
+    "téléphone déjà pris": (
+        "uq_livreur_telephone",
+        lambda b: [
+            livreur(email=None, telephone="+22890000001"),
+            livreur(email=None, telephone="+22890000001"),
+        ],
+    ),
+    "compte ouvert sans email ni téléphone": (
+        "ck_livreur_identite",
+        lambda b: [livreur(email=None)],
+    ),
+    "compte fermé qui garde un téléphone": (
+        "ck_livreur_identite",
+        lambda b: [
+            livreur(
+                nom=None,
+                email=None,
+                telephone="+22890000001",
+                mot_de_passe_hache=None,
+                date_fermeture=LUNDI_8H,
+            )
+        ],
+    ),
+    "jeton de renouvellement sans date": (
+        "ck_session_livreur_renouvellement",
+        lambda b: [
+            SessionLivreur(
+                jeton_hache="a",
+                livreur_id=b["livreur"].id,
+                expire_le=LUNDI_8H,
+                renouvellement_hache="b",
+            )
+        ],
+    ),
     "compte fermé qui garde un nom": (
         "ck_livreur_identite",
         lambda b: [livreur(email=None, mot_de_passe_hache=None, date_fermeture=LUNDI_8H)],
@@ -184,6 +219,24 @@ REFUS: dict[str, tuple[str, Creation]] = {
     "lieu à moitié effacé": (
         "ck_point_livraison_lieu",
         lambda b: [point(b, libelle_repere=None)],
+    ),
+    "quartier gardé après l'effacement du lieu": (
+        "ck_point_livraison_lieu",
+        lambda b: [
+            point(b, libelle_repere=None, latitude=None, longitude=None, quartier="Bè")
+        ],
+    ),
+    "urgence hors de l'échelle": (
+        "ck_point_livraison_urgence",
+        lambda b: [point(b, priorite=PrioriteColis.URGENT, urgence=6)],
+    ),
+    "urgence qui contredit la priorité": (
+        "ck_point_livraison_priorite_urgence",
+        lambda b: [point(b, urgence=4)],
+    ),
+    "distance d'un point négative": (
+        "ck_point_livraison_distance_km",
+        lambda b: [point(b, distance_km=-1)],
     ),
     "rang nul": ("ck_point_livraison_rang_passage", lambda b: [point(b, rang_passage=0)]),
     "deux itinéraires pour une tournée": (
@@ -249,6 +302,9 @@ def test_la_base_refuse(
         ("facteur_penalite", 0.9),
         ("duree_arret_min", -1),
         ("ecart_max_metres", 0),
+        ("penalite_min", -1),
+        ("tranche_horaire_min", 45),
+        ("temps_calcul_max_s", 0),
     ],
 )
 def test_la_base_refuse_un_parametre_absurde(
@@ -316,6 +372,9 @@ def test_parametres_de_depart(session: Session) -> None:
     assert parametres.facteur_penalite == 1.5
     assert parametres.duree_arret_min == 5
     assert parametres.ecart_max_metres == 50
+    # Les calculs et la validation restent ce qu'ils étaient avant /v1.
+    assert parametres.penalite_min == 0
+    assert parametres.tranche_horaire_min == 60
 
 
 def test_cas_permis(session: Session, base: dict[str, Any]) -> None:

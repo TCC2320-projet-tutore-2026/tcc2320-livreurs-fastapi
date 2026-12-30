@@ -1,6 +1,8 @@
 """Toutes les erreurs de l'API sortent au même format, avec un message en français."""
 
 import logging
+from collections import deque
+from datetime import UTC, datetime, timedelta
 from traceback import format_tb
 from typing import Any
 
@@ -12,6 +14,14 @@ from sqlalchemy.exc import DBAPIError, OperationalError
 from starlette.exceptions import HTTPException
 
 journal = logging.getLogger(__name__)
+
+# Instants des dernières pannes, pour la page de maintenance. Repart de zéro avec l'API.
+_pannes: deque[datetime] = deque(maxlen=10_000)
+
+
+def pannes_depuis(duree: timedelta) -> int:
+    limite = datetime.now(UTC) - duree
+    return sum(instant >= limite for instant in _pannes)
 
 
 class ReponseErreur(BaseModel):
@@ -34,12 +44,14 @@ class ErreurApi(Exception):
         code: str,
         message: str,
         entetes: dict[str, str] | None = None,
+        champs: dict[str, str] | None = None,
     ) -> None:
         super().__init__(message)
         self.statut = statut
         self.code = code
         self.message = message
         self.entetes = entetes
+        self.champs = champs
 
 
 ERREURS_HTTP = {
@@ -74,6 +86,8 @@ def _repondre(
     champs: dict[str, str] | None = None,
     entetes: Any = None,
 ) -> JSONResponse:
+    if statut >= 500:
+        _pannes.append(datetime.now(UTC))
     contenu = ReponseErreur(code=code, message=message, champs=champs or {})
     return JSONResponse(contenu.model_dump(), status_code=statut, headers=entetes)
 
@@ -92,7 +106,9 @@ def message_validation(erreur: dict[str, Any]) -> str:
 def installer_gestion_erreurs(app: FastAPI) -> None:
     @app.exception_handler(ErreurApi)
     def erreur_prevue(_: Request, erreur: ErreurApi) -> JSONResponse:
-        return _repondre(erreur.statut, erreur.code, erreur.message, entetes=erreur.entetes)
+        return _repondre(
+            erreur.statut, erreur.code, erreur.message, erreur.champs, erreur.entetes
+        )
 
     @app.exception_handler(HTTPException)
     def erreur_http(_: Request, erreur: HTTPException) -> JSONResponse:

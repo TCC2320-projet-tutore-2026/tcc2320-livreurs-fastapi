@@ -62,7 +62,8 @@ class Fermeture(Schema):
 class Profil(Schema):
     id: uuid.UUID
     nom: str
-    email: str
+    # Vide pour un compte ouvert avec un téléphone, depuis l'application Flutter.
+    email: str | None
     engin: TypeEngin
     consentement_gps: bool
     date_consentement: datetime | None
@@ -162,7 +163,7 @@ def fermer_compte(
 
     Restent ses signalements et les chiffres de ses tournées, sans lien avec elle.
     """
-    email = livreur.email or ""
+    email = livreur.email or livreur.telephone or ""
     refuser_si_trop_d_essais(session, email)
     if not mot_de_passe_correct(livreur.mot_de_passe_hache, donnees.mot_de_passe):
         noter_echec(session, email)
@@ -186,7 +187,8 @@ def fermer_compte(
     session.execute(delete(CodeOtp).where(CodeOtp.livreur_id == livreur.id))
     oublier_echecs(session, email)
     fermer_sessions(session, livreur)
-    livreur.nom = livreur.email = livreur.mot_de_passe_hache = None
+    livreur.nom = livreur.email = livreur.telephone = None
+    livreur.mot_de_passe_hache = livreur.version_consentement = None
     livreur.date_fermeture = maintenant
     _noter_consentement(livreur, False)
     session.commit()

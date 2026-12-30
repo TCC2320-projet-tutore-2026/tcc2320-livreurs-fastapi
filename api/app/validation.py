@@ -34,20 +34,27 @@ class Sujet:
     type: TypeSignalement
     engin: TypeEngin | None = None
     jour: JourSemaine | None = None
-    heure: int | None = None
+    # Tranche horaire, en minutes depuis minuit.
+    debut: int = 0
+    fin: int = 0
 
 
-def _embouteillage(instant: datetime) -> Sujet:
+def sujet_embouteillage(instant: datetime, tranche_min: int) -> Sujet:
     lome = instant.astimezone(UTC)
+    minutes = lome.hour * 60 + lome.minute
+    debut = minutes - minutes % tranche_min
     return Sujet(
-        TypeSignalement.EMBOUTEILLAGE, jour=JOURS[lome.weekday()], heure=lome.hour
+        TypeSignalement.EMBOUTEILLAGE,
+        jour=JOURS[lome.weekday()],
+        debut=debut,
+        fin=debut + tranche_min,
     )
 
 
-def sujets(signalement: Signalement) -> set[Sujet]:
+def sujets(signalement: Signalement, tranche_min: int = 60) -> set[Sujet]:
     """Un problème a un seul sujet ; « praticable » répond à tous ceux qu'il peut lever."""
     if signalement.type == TypeSignalement.EMBOUTEILLAGE:
-        return {_embouteillage(signalement.horodatage)}
+        return {sujet_embouteillage(signalement.horodatage, tranche_min)}
     if signalement.type == TypeSignalement.VOIE_INTERDITE:
         return {Sujet(signalement.type, engin=signalement.engin_concerne)}
     if signalement.type == TypeSignalement.ROUTE_DEGRADEE:
@@ -57,7 +64,7 @@ def sujets(signalement: Signalement) -> set[Sujet]:
         # Un motard ne sait pas si la voie est ouverte aux voitures.
         Sujet(TypeSignalement.VOIE_INTERDITE, engin=signalement.engin_concerne),
         # Il n'a vu la rue dégagée que ce jour-là, à cette heure-là.
-        _embouteillage(signalement.horodatage),
+        sujet_embouteillage(signalement.horodatage, tranche_min),
     }
 
 
@@ -98,26 +105,34 @@ def enregistrer_signalement(
         horodatage=maintenant,
         statut=StatutSignalement.EN_ATTENTE,
     )
-    if deja_recu is not None and sujets(deja_recu) == sujets(nouveau):
+    parametres = session.get_one(Parametres, 1)
+    tranche = parametres.tranche_horaire_min
+    if deja_recu is not None and sujets(deja_recu, tranche) == sujets(nouveau, tranche):
         return deja_recu
 
     session.add(nouveau)
     session.flush()
+    tous, suspendus = lire_les_signalements(session, route)
+    appliquer(route, nouveau, tous, suspendus, parametres)
+    return nouveau
+
+
+def lire_les_signalements(
+    session: Session, route: Route
+) -> tuple[Sequence[Signalement], set[uuid.UUID]]:
+    """Ceux de la route, du plus ancien au plus récent, et leurs auteurs suspendus."""
     tous = session.scalars(
         select(Signalement)
         .where(Signalement.route_id == route.id)
         .order_by(Signalement.horodatage, Signalement.id)
     ).all()
-    suspendus = set(
-        session.scalars(
-            select(Livreur.id).where(
-                Livreur.statut_compte == StatutCompte.SUSPENDU,
-                Livreur.id.in_({signalement.livreur_id for signalement in tous}),
-            )
+    suspendus = session.scalars(
+        select(Livreur.id).where(
+            Livreur.statut_compte == StatutCompte.SUSPENDU,
+            Livreur.id.in_({signalement.livreur_id for signalement in tous}),
         )
     )
-    appliquer(route, nouveau, tous, suspendus, session.get_one(Parametres, 1))
-    return nouveau
+    return tous, set(suspendus)
 
 
 def appliquer(
@@ -132,11 +147,12 @@ def appliquer(
     `tous` contient les signalements de la route, le nouveau compris, du plus ancien au plus
     récent. La parole d'un livreur suspendu ne compte plus.
     """
-    for sujet in sujets(nouveau):
+    tranche = parametres.tranche_horaire_min
+    for sujet in sujets(nouveau, tranche):
         problemes = [
             signalement
             for signalement in tous
-            if signalement.type == sujet.type and sujet in sujets(signalement)
+            if signalement.type == sujet.type and sujet in sujets(signalement, tranche)
         ]
         if nouveau.type != TypeSignalement.ROUTE_PRATICABLE:
             _confirmer(route, sujet, nouveau, problemes, suspendus, parametres)
@@ -149,8 +165,12 @@ def appliquer(
             ):
                 # Il constate lui-même que c'est fini : il n'avait pas menti.
                 signalement.statut = StatutSignalement.LEVE
-        votes = [s for s in tous if s.livreur_id not in suspendus and sujet in sujets(s)]
-        if _est_connu(route, sujet):
+        votes = [
+            s
+            for s in tous
+            if s.livreur_id not in suspendus and sujet in sujets(s, tranche)
+        ]
+        if est_connu(route, sujet):
             _lever(route, sujet, problemes, votes, nouveau, parametres)
         else:
             _contredire(problemes, votes, nouveau, parametres)
@@ -167,7 +187,7 @@ def _confirmer(
     """RG3 : validé quand assez de livreurs différents disent la même chose."""
     en_attente = [s for s in problemes if s.statut == StatutSignalement.EN_ATTENTE]
     auteurs = {s.livreur_id for s in en_attente} - suspendus
-    if not _est_connu(route, sujet):
+    if not est_connu(route, sujet):
         if len(auteurs) < parametres.seuil_validation:
             return
         _retenir(route, sujet)
@@ -184,14 +204,7 @@ def _lever(
     parametres: Parametres,
 ) -> None:
     """RG4 : la route revient dans les calculs, et ses auteurs avaient raison."""
-    validations = [
-        s.valide_le
-        for s in problemes
-        if s.statut == StatutSignalement.VALIDE and s.valide_le is not None
-    ]
-    # Avant la validation, « praticable » ne disait pas que la route est réparée.
-    depuis = min(validations, default=datetime.min.replace(tzinfo=UTC))
-    praticables = _derniers_mots_praticables(votes, depuis)
+    praticables = praticables_depuis_validation(problemes, votes)
     if len(praticables) < parametres.seuil_reintegration:
         return
     _oublier(route, sujet)
@@ -203,6 +216,19 @@ def _lever(
             signalement.statut = StatutSignalement.LEVE
     for signalement in praticables:
         _valider(signalement, nouveau.horodatage)
+
+
+def praticables_depuis_validation(
+    problemes: list[Signalement], votes: list[Signalement]
+) -> list[Signalement]:
+    validations = [
+        s.valide_le
+        for s in problemes
+        if s.statut == StatutSignalement.VALIDE and s.valide_le is not None
+    ]
+    # Avant la validation, « praticable » ne disait pas que la route est réparée.
+    depuis = min(validations, default=datetime.min.replace(tzinfo=UTC))
+    return _derniers_mots_praticables(votes, depuis)
 
 
 def _contredire(
@@ -238,19 +264,29 @@ def _valider(signalement: Signalement, instant: datetime) -> None:
         signalement.valide_le = instant
 
 
-def _plage(route: Route, sujet: Sujet) -> PlageEmbouteillage | None:
+def en_minutes(plage: PlageEmbouteillage) -> tuple[int, int]:
+    """Début et fin depuis minuit ; une fin à 00:00 est celle de la journée."""
+    debut = plage.heure_debut.hour * 60 + plage.heure_debut.minute
+    fin = plage.heure_fin.hour * 60 + plage.heure_fin.minute
+    return debut, fin or 24 * 60
+
+
+def _plages(route: Route, sujet: Sujet) -> list[PlageEmbouteillage]:
+    """Celles que touche la tranche : sa durée a pu changer depuis leur validation."""
+    touchees = []
     for plage in route.plages:
-        if plage.jour == sujet.jour and plage.heure_debut.hour == sujet.heure:
-            return plage
-    return None
+        debut, fin = en_minutes(plage)
+        if plage.jour == sujet.jour and debut < sujet.fin and sujet.debut < fin:
+            touchees.append(plage)
+    return touchees
 
 
-def _est_connu(route: Route, sujet: Sujet) -> bool:
+def est_connu(route: Route, sujet: Sujet) -> bool:
     """Le problème est déjà validé et pris en compte par le moteur."""
     if sujet.type == TypeSignalement.ROUTE_DEGRADEE:
         return route.etat == EtatRoute.DEGRADEE
     if sujet.type == TypeSignalement.EMBOUTEILLAGE:
-        return _plage(route, sujet) is not None
+        return bool(_plages(route, sujet))
     if sujet.engin == TypeEngin.MOTO:
         return route.interdite_moto
     return route.interdite_voiture
@@ -258,13 +294,12 @@ def _est_connu(route: Route, sujet: Sujet) -> bool:
 
 def _retenir(route: Route, sujet: Sujet) -> None:
     if sujet.type == TypeSignalement.EMBOUTEILLAGE:
-        assert sujet.heure is not None
         route.plages.append(
             PlageEmbouteillage(
                 jour=sujet.jour,
-                heure_debut=time(sujet.heure),
+                heure_debut=time(*divmod(sujet.debut, 60)),
                 # Minuit (00:00) marque la fin de la dernière plage de la journée.
-                heure_fin=time((sujet.heure + 1) % 24),
+                heure_fin=time(*divmod(sujet.fin % (24 * 60), 60)),
             )
         )
     else:
@@ -273,9 +308,8 @@ def _retenir(route: Route, sujet: Sujet) -> None:
 
 def _oublier(route: Route, sujet: Sujet) -> None:
     if sujet.type == TypeSignalement.EMBOUTEILLAGE:
-        plage = _plage(route, sujet)
-        assert plage is not None
-        route.plages.remove(plage)
+        for plage in _plages(route, sujet):
+            route.plages.remove(plage)
     else:
         _changer_l_etat(route, sujet, False)
 

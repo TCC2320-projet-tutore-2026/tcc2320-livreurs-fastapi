@@ -150,7 +150,9 @@ def test_les_deux_sortes_de_comptes_sont_separees(
         for methode, detail in methodes.items()
         if "security" in detail
     ]
-    fermees = [r for r in routes if r[1].startswith("/administration/")]
+    fermees = [
+        r for r in routes if r[1].startswith(("/administration/", "/v1/admin/"))
+    ]
     assert len(fermees) >= 9
     for methode, chemin in routes:
         acces = livreur if (methode, chemin) in fermees else admin
@@ -323,7 +325,7 @@ def test_changer_un_seuil_change_la_validation(
         ("dureeArretMin", -1),
         ("dureeArretMin", 61),
         ("ecartMaxMetres", 19),
-        ("ecartMaxMetres", 501),
+        ("ecartMaxMetres", 1001),
         ("ecartMaxMetres", None),
     ],
 )

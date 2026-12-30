@@ -73,7 +73,7 @@ const GROUPES: { titre: string; reglages: Reglage[] }[] = [
         titre: 'Écart toléré au chemin',
         unite: 'm',
         min: 20,
-        max: 500,
+        max: 1000,
         pas: 10,
         effet: (n) => `Au-delà de ${n} mètres, trois fois de suite, le chemin est recalculé.`,
       },

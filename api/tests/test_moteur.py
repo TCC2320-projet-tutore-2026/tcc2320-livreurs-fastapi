@@ -145,7 +145,7 @@ def en_ligne(*noms: str) -> dict[str, Position]:
 
 def arrets(ville: Ville, urgents: str = "", autres: str = "") -> list[Arret]:
     return [
-        Arret(uuid.uuid5(uuid.NAMESPACE_DNS, nom), ville.lieux[nom], urgent)
+        Arret(uuid.uuid5(uuid.NAMESPACE_DNS, nom), ville.lieux[nom], 5 if urgent else 1)
         for noms, urgent in ((autres, False), (urgents, True))
         for nom in noms
     ]
@@ -157,8 +157,14 @@ def lancer(
     *rues: RueConnue,
     debut: datetime = LUNDI_7H,
     facteur: float = 1.5,
+    penalite_min: int = 0,
 ) -> Resultat:
-    terrain = Terrain(rues, facteur_penalite=facteur, duree_arret_min=ARRET_MIN)
+    terrain = Terrain(
+        rues,
+        facteur_penalite=facteur,
+        duree_arret_min=ARRET_MIN,
+        penalite_min=penalite_min,
+    )
     return calculer(ville.lieux["D"], points, TypeEngin.MOTO, terrain, debut)
 
 
@@ -216,6 +222,28 @@ def test_traverser_l_embouteillage_peut_etre_plus_rapide(dossier: Ville) -> None
     assert chemin(dossier, resultat) == "DMA"
     assert resultat.etapes[0].duree_min == 10
     assert not resultat.etapes[0].embouteillage
+
+
+def test_penalite_en_minutes(dossier: Ville) -> None:
+    """Réglée dans l'administration Flutter, elle s'ajoute au facteur."""
+    engorgee = replace(
+        dossier.connue("directe", plages=(POINTE,)), nom="Bd du 13 Janvier"
+    )
+    points = arrets(dossier, urgents="A")
+    resultat = lancer(dossier, points, engorgee, facteur=1, penalite_min=3)
+    assert chemin(dossier, resultat) == "DA"
+    assert resultat.etapes[0].duree_min == 9
+    assert [rue.nom for rue in resultat.etapes[0].engorgees] == ["Bd du 13 Janvier"]
+
+    # Cinq minutes de plus en font 11, et le détour 10.
+    resultat = lancer(dossier, points, engorgee, facteur=1, penalite_min=5)
+    assert chemin(dossier, resultat) == "DMA"
+    assert resultat.etapes[0].engorgees == ()
+
+    # Le point le plus proche ne cache pas un point à peine plus loin, sans bouchon.
+    points = arrets(dossier, urgents="AB")
+    resultat = lancer(dossier, points, engorgee, facteur=1, penalite_min=3)
+    assert passage(dossier, resultat) == "BA"
 
 
 def test_embouteillage_sans_detour(dossier: Ville) -> None:
@@ -280,6 +308,20 @@ def test_urgents_d_abord_puis_le_plus_vite_atteint(
     # A est tout près, mais les urgents passent avant, même au prix d'un détour.
     assert passage(ville, lancer(ville, arrets(ville, "EC", "AB"))) == "CEBA"
     assert passage(ville, lancer(ville, arrets(ville, "", "EBCA"))) == "ABCE"
+
+
+def test_cinq_niveaux_d_urgence(installer: Callable[[Ville], Ville]) -> None:
+    lieux = en_ligne("D", "A", "B", "C", "E")
+    ville = installer(
+        Ville(lieux, [(a + b, a, b, 2) for a, b in zip("DABC", "ABCE", strict=True)])
+    )
+    niveaux = {"A": 1, "B": 3, "C": 2, "E": 3}
+    points = [
+        replace(p, urgence=niveaux[nom])
+        for nom, p in zip("ABCE", arrets(ville, "ABCE"), strict=True)
+    ]
+    # B avant E : même urgence, plus vite atteint. Puis 2, puis 1.
+    assert passage(ville, lancer(ville, points)) == "BECA"
 
 
 def test_le_plus_proche_n_est_pas_la_tournee_la_plus_courte(
@@ -462,8 +504,8 @@ def test_contre_un_calcul_naif(
         resultat = lancer(ville, points, *rues)
 
     ici, instant, attendu, durees = "D", LUNDI_7H, "", []
-    for urgent in (True, False):
-        groupe = [ville.nom_du_lieu(p.position) for p in points if p.urgent == urgent]
+    for urgence in range(5, 0, -1):
+        groupe = [ville.nom_du_lieu(p.position) for p in points if p.urgence == urgence]
         while groupe:
             normal = ville.aller(ici, ecartees)
             engorge = instant < LUNDI_7H + timedelta(hours=1)

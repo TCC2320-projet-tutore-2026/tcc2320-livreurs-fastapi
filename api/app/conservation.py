@@ -47,7 +47,9 @@ def effacer_les_lieux(session: Session, *conditions: ColumnElement[bool]) -> int
         session.execute(
             update(PointLivraison)
             .where(PointLivraison.tournee_id.in_(tournees))
-            .values(libelle_repere=None, latitude=None, longitude=None)
+            .values(
+                libelle_repere=None, latitude=None, longitude=None, quartier=None
+            )
         )
         session.execute(EFFACER_LES_TRACES, {"tournees": list(tournees)})
     return len(tournees)

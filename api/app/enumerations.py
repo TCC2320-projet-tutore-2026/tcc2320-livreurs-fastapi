@@ -24,6 +24,19 @@ class PrioriteColis(StrEnum):
     NON_URGENT = "NON_URGENT"
 
 
+# Les deux échelles d'un même colis : la base refuse qu'elles se contredisent.
+URGENCES = {PrioriteColis.URGENT: 5, PrioriteColis.NON_URGENT: 1}
+URGENT_A_PARTIR_DE = 4
+
+
+def priorite_de(urgence: int) -> PrioriteColis:
+    return (
+        PrioriteColis.URGENT
+        if urgence >= URGENT_A_PARTIR_DE
+        else PrioriteColis.NON_URGENT
+    )
+
+
 class StatutLivraison(StrEnum):
     A_LIVRER = "A_LIVRER"
     LIVRE = "LIVRE"

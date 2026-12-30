@@ -26,6 +26,8 @@ class Configuration(BaseSettings):
     # d'administration, et l'application du livreur quand on l'essaie dans Chrome.
     web_url: str = "http://localhost:5173"
     mobile_web_url: str = "http://localhost:5174"
+    # Sous ce numéro, l'application Flutter demande une mise à jour. 0 : jamais.
+    version_min_android: int = 0
 
 
 @lru_cache

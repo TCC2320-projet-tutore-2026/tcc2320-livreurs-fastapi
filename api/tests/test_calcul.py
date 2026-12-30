@@ -1,6 +1,6 @@
 """Calcul d'une tournée par l'API, avec un faux service de carte."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -10,59 +10,12 @@ from httpx import Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import carte
-from app.carte import CarteIndisponible, Chemin, Trajet
+from app.carte import CarteIndisponible
 from app.enumerations import EtatRoute, JourSemaine, TypeEngin
-from app.geographie import Position, distance_m
-from app.modeles import Itineraire, Parametres, PlageEmbouteillage, Route, Tournee
+from app.modeles import Itineraire, Parametres, PlageEmbouteillage, Tournee
+from outils import CarteAVolDOiseau, ajouter_route
 
 DEPART = {"latitude": 6.13, "longitude": 1.20}
-
-
-class CarteAVolDOiseau:
-    """Un kilomètre en deux minutes, tout droit ; retient les demandes."""
-
-    def __init__(self) -> None:
-        self.engins: set[TypeEngin] = set()
-        self.evitees: list[dict[str, Any]] = []
-        self.pendant: Callable[[], object] = lambda: None
-        self.voies: dict[Position, int] = {}
-
-    def _trajet(self, a: Position, b: Position) -> Trajet:
-        km = distance_m(a, b) / 1000
-        return Trajet(duree_s=km * 120, distance_km=km)
-
-    def calculer_matrice(
-        self,
-        departs: Sequence[Position],
-        arrivees: Sequence[Position],
-        engin: TypeEngin,
-        traces_a_eviter: Sequence[dict[str, Any]] = (),
-    ) -> list[list[Trajet | None]]:
-        self.engins.add(engin)
-        self.evitees = list(traces_a_eviter)
-        return [[self._trajet(a, b) for b in arrivees] for a in departs]
-
-    def tracer_chemins(
-        self, arrets: Sequence[Position], engin: TypeEngin, traces_a_eviter: Any = ()
-    ) -> list[Chemin]:
-        self.pendant()
-        return [
-            Chemin(self._trajet(a, b), [a, b]) for a, b in zip(arrets, arrets[1:])
-        ]
-
-    def trouver_voies_proches(
-        self, positions: Sequence[Position], engin: TypeEngin, rayon_m: int
-    ) -> list[list[tuple[int, Position]]]:
-        return [[(self.voies.get(p, 999), p)] for p in positions]
-
-
-@pytest.fixture
-def fausse_carte(monkeypatch: pytest.MonkeyPatch) -> CarteAVolDOiseau:
-    fausse = CarteAVolDOiseau()
-    for nom in ("calculer_matrice", "tracer_chemins", "trouver_voies_proches"):
-        monkeypatch.setattr(carte, nom, getattr(fausse, nom))
-    return fausse
 
 
 class Telephone:
@@ -110,23 +63,6 @@ def telephone(
     fausse_carte: CarteAVolDOiseau,
 ) -> Telephone:
     return Telephone(client, inscrire())
-
-
-def ajouter_route(session: Session, voie: int, km: float, **etat: Any) -> Route:
-    """Une rue de 100 m qui part vers le nord."""
-    longitude = round(1.20 + km / 110.68, 6)
-    route = Route(
-        identifiant_externe=f"{voie}/1",
-        nom_voie=f"Rue {voie}",
-        trace_geo_json={
-            "type": "MultiLineString",
-            "coordinates": [[[longitude, 6.13], [longitude, 6.131]]],
-        },
-        **etat,
-    )
-    session.add(route)
-    session.commit()
-    return route
 
 
 def test_calcul(session: Session, telephone: Telephone) -> None:

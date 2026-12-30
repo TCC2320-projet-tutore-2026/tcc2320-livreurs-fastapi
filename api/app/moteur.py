@@ -1,7 +1,7 @@
 """Moteur d'optimisation : ordre de passage et chemin d'une tournée (SS7, RG2, RG6, RG7).
 
-Depuis sa position, le livreur va au colis urgent atteint le plus vite, puis au suivant ;
-viennent ensuite les autres colis, selon la même règle.
+Depuis sa position, le livreur va au colis le plus urgent (de 5 à 1), et à urgence égale
+à celui qu'il atteint le plus vite ; puis au suivant, selon la même règle.
 """
 
 import logging
@@ -31,13 +31,15 @@ RAYON_DESSERTE_M = 200
 MARGE_DESSERTE_M = 20
 # Écarts d'arrondi entre la carte de Valhalla et la nôtre.
 TOLERANCE_M = 1
+# Même écart, le long d'un tronçon : moins que la distance entre deux rues parallèles.
+TOLERANCE_TRACE_M = 5
 
 
 @dataclass(frozen=True)
 class Arret:
     id: uuid.UUID
     position: Position
-    urgent: bool
+    urgence: int
 
 
 @dataclass(frozen=True)
@@ -64,6 +66,7 @@ class RueConnue:
     interdite: bool = False
     degradee: bool = False
     plages: tuple[Plage, ...] = ()
+    nom: str | None = None
 
 
 @dataclass(frozen=True)
@@ -71,6 +74,11 @@ class Terrain:
     rues: Sequence[RueConnue]
     facteur_penalite: float
     duree_arret_min: int
+    penalite_min: int = 0
+
+    def penaliser(self, duree_s: float) -> float:
+        """Durée d'un trajet qui traverse un embouteillage probable (RG6)."""
+        return duree_s * self.facteur_penalite + self.penalite_min * 60
 
 
 @dataclass(frozen=True)
@@ -83,6 +91,8 @@ class Etape:
     embouteillage: bool
     # Le point n'est accessible que par une route dégradée.
     route_degradee: bool
+    # Rues engorgées que le chemin emprunte, à montrer au livreur.
+    engorgees: tuple[RueConnue, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -124,11 +134,13 @@ def lire_terrain(session: Session, engin: TypeEngin) -> Terrain:
                 plages=tuple(
                     Plage(p.jour, p.heure_debut, p.heure_fin) for p in route.plages
                 ),
+                nom=route.nom_voie,
             )
             for route in routes
         ],
         facteur_penalite=parametres.facteur_penalite,
         duree_arret_min=parametres.duree_arret_min,
+        penalite_min=parametres.penalite_min,
     )
 
 
@@ -158,6 +170,7 @@ class _Trajet:
     evitees: Rues
     embouteillage: bool = False
     route_degradee: bool = False
+    engorgees: Rues = frozenset()
 
 
 @dataclass
@@ -200,8 +213,9 @@ class _Calcul:
 
         trajets: list[_Trajet] = []
         ici, instant = 0, debut
-        for urgent in (True, False):
-            groupe = [r for r in restants if self.arrets[r - 1].urgent == urgent]
+        urgences = {self.arrets[r - 1].urgence for r in restants}
+        for urgence in sorted(urgences, reverse=True):
+            groupe = [r for r in restants if self.arrets[r - 1].urgence == urgence]
             while groupe:
                 trajet = self._plus_rapide(ici, groupe, instant)
                 if trajet is None:
@@ -311,7 +325,7 @@ class _Calcul:
         )
         if engorgees:
             # Au pire, le premier est pénalisé : au-delà de ce temps, aucun autre ne gagne.
-            limite = self.terrain.facteur_penalite * min(t.duree_s for t in trajets)
+            limite = self.terrain.penaliser(min(t.duree_s for t in trajets))
             trajets = self._comparer_aux_detours(
                 [t for t in trajets if t.duree_s <= limite], engorgees
             )
@@ -382,7 +396,7 @@ class _Calcul:
                 [groupe[0].depart], [t.arrivee for t in groupe], evitees | engorgees
             )[0]
             for trajet, detour in zip(groupe, detours, strict=True):
-                penalisee = trajet.duree_s * self.terrain.facteur_penalite
+                penalisee = self.terrain.penaliser(trajet.duree_s)
                 # Un trajet qui ne croise pas l'embouteillage est son propre « détour ».
                 if detour is not None and detour.duree_s <= penalisee:
                     compares.append(
@@ -395,7 +409,12 @@ class _Calcul:
                     )
                 else:
                     compares.append(
-                        replace(trajet, duree_s=penalisee, embouteillage=True)
+                        replace(
+                            trajet,
+                            duree_s=penalisee,
+                            embouteillage=True,
+                            engorgees=engorgees,
+                        )
                     )
         return sorted(compares, key=lambda trajet: trajet.arrivee)
 
@@ -417,20 +436,33 @@ class _Calcul:
             suite = list(groupe)
             chemins = self._demander_les_chemins(suite, evitees)
             for trajet, chemin in zip(suite, chemins, strict=True):
-                penalite = (
-                    self.terrain.facteur_penalite if trajet.embouteillage else 1
-                )
+                duree_s = chemin.trajet.duree_s
+                if trajet.embouteillage:
+                    duree_s = self.terrain.penaliser(duree_s)
                 etapes.append(
                     Etape(
                         arret_id=self.arrets[trajet.arrivee - 1].id,
                         trace=chemin.trace,
                         distance_km=chemin.trajet.distance_km,
-                        duree_min=chemin.trajet.duree_s * penalite / 60,
+                        duree_min=duree_s / 60,
                         embouteillage=trajet.embouteillage,
                         route_degradee=trajet.route_degradee,
+                        engorgees=self._traversees(chemin, trajet.engorgees),
                     )
                 )
         return etapes
+
+    def _traversees(self, chemin: Chemin, rues: Rues) -> tuple[RueConnue, ...]:
+        """Celles dont le chemin suit au moins un tronçon : il passe alors en son milieu."""
+        trace = {"coordinates": [[(lon, lat) for lat, lon in chemin.trace]]}
+        return tuple(
+            self.rues[k]
+            for k in sorted(rues)
+            if any(
+                distance_au_trace_m(milieu, trace) < TOLERANCE_TRACE_M
+                for milieu in carte.points_a_exclure(self.rues[k].trace)
+            )
+        )
 
     def _demander_les_chemins(
         self, suite: list[_Trajet], evitees: Rues

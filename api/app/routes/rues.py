@@ -6,12 +6,13 @@ from typing import Annotated, Any
 from fastapi import APIRouter
 from pydantic import Field
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
+from app import carte
 from app.base import SessionBase
-from app.carte import trouver_voies_proches
-from app.enumerations import EtatRoute
+from app.enumerations import EtatRoute, TypeEngin
 from app.erreurs import ErreurApi, reponses_erreur
-from app.geographie import distance_au_trace_m, refuser_hors_de_lome
+from app.geographie import Position, distance_au_trace_m, refuser_hors_de_lome
 from app.modeles import Route
 from app.schemas import Latitude, Longitude, Schema
 from app.securite import LivreurConnecte
@@ -43,15 +44,19 @@ def trouver_la_rue_touchee(
 ) -> Rue:
     position = (donnees.latitude, donnees.longitude)
     refuser_hors_de_lome(position)
-    for voie, point in trouver_voies_proches([position], livreur.engin, RAYON_M)[0]:
+    return Rue.model_validate(trouver_la_rue(session, position, livreur.engin, RAYON_M))
+
+
+def trouver_la_rue(
+    session: Session, position: Position, engin: TypeEngin, rayon_m: int
+) -> Route:
+    for voie, point in carte.trouver_voies_proches([position], engin, rayon_m)[0]:
         morceaux = session.scalars(
             select(Route).where(Route.identifiant_externe.startswith(f"{voie}/"))
         ).all()
         if morceaux:
-            return Rue.model_validate(
-                min(
-                    morceaux,
-                    key=lambda route: distance_au_trace_m(point, route.trace_geo_json),
-                )
+            return min(
+                morceaux,
+                key=lambda route: distance_au_trace_m(point, route.trace_geo_json),
             )
     raise ErreurApi(404, "aucune_rue", "Aucune rue à cet endroit. Touchez plus près.")

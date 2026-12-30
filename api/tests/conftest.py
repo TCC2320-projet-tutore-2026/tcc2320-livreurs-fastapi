@@ -42,6 +42,7 @@ from sqlalchemy.orm import Session  # noqa: E402
 from app import securite  # noqa: E402
 from app.base import obtenir_moteur, obtenir_session  # noqa: E402
 from main import app  # noqa: E402
+from outils import fausse_carte, ouvrir  # noqa: E402, F401
 
 # Le même algorithme, sans sa lenteur voulue : chaque test crée au moins un compte.
 securite._hacheur = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
