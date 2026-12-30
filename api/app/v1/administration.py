@@ -187,6 +187,11 @@ class ReglagesModifies(SchemaV1):
     ecart_recalcul_m: Annotated[int, Field(ge=20, le=1000)]
     seuil_methode_approchee: Annotated[int, Field(ge=2, le=100)]
     temps_calcul_max_s: Annotated[int, Field(ge=1, le=60)]
+    # Facultatifs : une version de l'application qui ne les connaît pas n'y touche pas.
+    facteur_penalite: Annotated[float, Field(ge=1, le=5, allow_inf_nan=False)] | None = (
+        None
+    )
+    duree_arret_min: Annotated[int, Field(ge=0, le=60)] | None = None
 
 
 class Reglages(ReglagesModifies):
@@ -665,6 +670,8 @@ def _reglages(parametres: Parametres) -> Reglages:
         ecart_recalcul_m=parametres.ecart_max_metres,
         seuil_methode_approchee=parametres.seuil_methode_approchee,
         temps_calcul_max_s=parametres.temps_calcul_max_s,
+        facteur_penalite=parametres.facteur_penalite,
+        duree_arret_min=parametres.duree_arret_min,
         modifie_par=parametres.modifie_par,
         modifie_le=parametres.modifie_le,
     )
@@ -694,6 +701,10 @@ def modifier_les_reglages(
     parametres.ecart_max_metres = donnees.ecart_recalcul_m
     parametres.seuil_methode_approchee = donnees.seuil_methode_approchee
     parametres.temps_calcul_max_s = donnees.temps_calcul_max_s
+    if donnees.facteur_penalite is not None:
+        parametres.facteur_penalite = donnees.facteur_penalite
+    if donnees.duree_arret_min is not None:
+        parametres.duree_arret_min = donnees.duree_arret_min
     parametres.modifie_par = auteur.nom
     parametres.modifie_le = datetime.now(UTC)
     session.commit()

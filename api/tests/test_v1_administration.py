@@ -33,6 +33,8 @@ REGLAGES = {
     "ecart_recalcul_m": 50,
     "seuil_methode_approchee": 10,
     "temps_calcul_max_s": 15,
+    "facteur_penalite": 1.5,
+    "duree_arret_min": 5,
 }
 
 
@@ -314,8 +316,18 @@ def test_reglages(session: Session, equipe: Equipe) -> None:
     assert equipe.lire("/reglages") == recus
     parametres = session.get_one(Parametres, 1)
     assert (parametres.seuil_validation, parametres.penalite_min) == (4, 8)
-    # Absent de la page Flutter, il ne change pas.
-    assert parametres.facteur_penalite == 1.5
+
+
+def test_facteur_et_duree_d_arret(session: Session, equipe: Equipe) -> None:
+    nouveaux = REGLAGES | {"facteur_penalite": 2, "duree_arret_min": 8}
+    equipe.appeler("PUT", "/reglages", nouveaux)
+    # Une version qui ne les connaît pas ne les remet pas à leur valeur de départ.
+    for absent in ("facteur_penalite", "duree_arret_min"):
+        del nouveaux[absent]
+    recus = equipe.appeler("PUT", "/reglages", nouveaux).json()
+    assert (recus["facteur_penalite"], recus["duree_arret_min"]) == (2, 8)
+    parametres = session.get_one(Parametres, 1)
+    assert (parametres.facteur_penalite, parametres.duree_arret_min) == (2, 8)
 
 
 @pytest.mark.parametrize(
@@ -328,6 +340,8 @@ def test_reglages(session: Session, equipe: Equipe) -> None:
         ("penalite_embouteillage_min", 121),
         ("ecart_recalcul_m", 10),
         ("temps_calcul_max_s", 0),
+        ("facteur_penalite", 0.5),
+        ("duree_arret_min", 61),
     ],
 )
 def test_reglage_refuse(equipe: Equipe, champ: str, valeur: int) -> None:
