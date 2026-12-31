@@ -384,8 +384,7 @@ def main() -> None:
             session.commit()
     print(
         f"\nBase de démonstration prête : {adresse.database}\n"
-        f"  Livreur        : kossi@example.com, ou {TELEPHONE.format(1)} dans l'application"
-        " Flutter\n"
+        f"  Livreur        : {TELEPHONE.format(1)}\n"
         f"  Administrateur : {ADMINISTRATEUR}\n"
         f"  Mot de passe   : {MOT_DE_PASSE} (le même pour tous)\n"
     )
