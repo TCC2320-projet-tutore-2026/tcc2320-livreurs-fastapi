@@ -1,5 +1,8 @@
 """Format de l'application Flutter : snake_case, codes en minuscules, `lat` et `lng`."""
 
+# Python 3.12 : une classe peut se citer dans ses propres types.
+from __future__ import annotations
+
 import re
 from typing import Annotated, Any, Literal
 

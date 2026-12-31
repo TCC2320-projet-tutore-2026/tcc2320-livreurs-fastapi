@@ -30,7 +30,7 @@ Le plan complet, en 22 étapes, est dans `CHECKPOINT.md` à la racine. Ce fichie
 
 | Dossier | Rôle | Technologie | Hébergement prévu |
 |---|---|---|---|
-| `api/` | Comptes, validation des signalements, calcul des tournées | Python 3.14, FastAPI, PostgreSQL | Render |
+| `api/` | Comptes, validation des signalements, calcul des tournées | Python 3.12 ou plus récent, FastAPI, PostgreSQL | Render |
 | `web/` | Page d'administration, réservée au groupe | React 19, TypeScript 6, Vite 8 | Vercel |
 
 L'application Flutter « Livra » (livreur et administration) est dans un autre dépôt, `tcc2320_front_end_flutter`, et utilise l'API sous `/v1`. L'utilisateur l'a choisie comme frontend de ce serveur le 30 décembre 2026. La première application du livreur, `mobile/`, a été retirée à sa demande le 31 décembre 2026 ; elle reste dans l'historique de Git. `web/` reste : c'est le seul endroit où inviter un administrateur sans la commande.

@@ -42,7 +42,7 @@ Compter une petite heure, surtout en téléchargements. Les commandes sont pour 
 | Programme | Pour |
 |---|---|
 | Git | Récupérer le projet |
-| Python 3.14 | L'API |
+| Python 3.12 ou plus récent | L'API. Essayée avec 3.12 et 3.14 |
 | PostgreSQL 18 | La base de données. Retenir le mot de passe choisi pendant l'installation |
 | Docker Desktop | Valhalla |
 | Node.js 24 et pnpm (`npm install -g pnpm`) | La page d'administration |

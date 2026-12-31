@@ -1,6 +1,6 @@
 # API
 
-Prérequis : Python 3.14 et PostgreSQL 18.
+Prérequis : Python 3.12 ou plus récent, et PostgreSQL 18.
 
 Première fois :
 

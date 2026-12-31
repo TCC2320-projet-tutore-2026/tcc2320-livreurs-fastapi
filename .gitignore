@@ -8,6 +8,9 @@
 # Sauvegardes de la base : données personnelles
 *.dump
 
+# Environnement Python, si on le crée à la racine
+.venv/
+
 # Éditeurs et système
 .idea/
 .vscode/

@@ -96,7 +96,7 @@ Sans l'accord du livreur, sa position n'est pas utilisée. Elle n'est envoyée a
 
 | Partie | Dossier | Outils |
 |---|---|---|
-| API | `api/` | Python 3.14, FastAPI, SQLAlchemy, Alembic |
+| API | `api/` | Python 3.12 ou plus récent, FastAPI, SQLAlchemy, Alembic |
 | Base de données | | PostgreSQL 18 |
 | Application du livreur (Livra) | dans son dépôt | Flutter 3.50 |
 | Page d'administration | `web/` | React 19, TypeScript 6, Vite 8 |
@@ -107,7 +107,7 @@ Sans l'accord du livreur, sa position n'est pas utilisée. Elle n'est envoyée a
 
 Ces commandes lancent le projet avec des données inventées : huit livreurs, leurs tournées et leurs signalements, sur les vraies rues de Lomé. Elles sont pour PowerShell, sous Windows. Compter une petite heure, surtout en téléchargements.
 
-Il faut Git, Python 3.14, PostgreSQL 18, Docker Desktop, Node.js 24 avec pnpm (`npm install -g pnpm`), Flutter 3.50 et Chrome.
+Il faut Git, Python 3.12 ou plus récent, PostgreSQL 18, Docker Desktop, Node.js 24 avec pnpm (`npm install -g pnpm`), Flutter 3.50 et Chrome.
 
 **1. Récupérer le projet**
 
