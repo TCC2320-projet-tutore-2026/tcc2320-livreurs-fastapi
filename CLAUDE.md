@@ -11,7 +11,7 @@ Dans `docs/`. Le code cite leurs références (EF7.2, RG4...) quand une règle n
 - `analyse_systemique_*.pdf` : objectifs O1-O6, contraintes C1-C13, limites, sous-systèmes SS1-SS9.
 - `cahier_des_charges.pdf` : périmètre V1, exigences EF1.1-EF9.4, règles de gestion RG1-RG11.
 - `verification.md` : rapport de tests, avec la preuve de chaque exigence et de chaque règle. À compléter quand on en ajoute.
-- `documentation_technique.md` (installation, API, base), `guide_livreur.md` (captures dans `docs/captures/`) et `donnees_personnelles.md` : à tenir à jour quand ce qu'ils décrivent change.
+- `documentation_technique.md` (installation, API, base), `guide_livreur.md` (écrans de Livra, captures dans `docs/captures/`) et `donnees_personnelles.md` : à tenir à jour quand ce qu'ils décrivent change.
 - `dossier_de_conception.pdf` : diagramme de classes (p. 6), statuts et paramètres (p. 11), base (p. 12-13), scénarios (p. 14-15). C'est la référence pour coder.
 
 Pour lire le texte, dans Git Bash : `pdftotext -layout -enc UTF-8 docs/<fichier>.pdf -`. Les diagrammes sont des images, absentes du texte extrait ; le modèle est recopié plus bas.
@@ -31,14 +31,13 @@ Le plan complet, en 22 étapes, est dans `CHECKPOINT.md` à la racine. Ce fichie
 | Dossier | Rôle | Technologie | Hébergement prévu |
 |---|---|---|---|
 | `api/` | Comptes, validation des signalements, calcul des tournées | Python 3.14, FastAPI, PostgreSQL | Render |
-| `mobile/` | Application du livreur, Android seulement | Flutter 3.50, Dart 3.14 | Google Play |
 | `web/` | Page d'administration, réservée au groupe | React 19, TypeScript 6, Vite 8 | Vercel |
 
-L'application Flutter « Livra » (livreur et administration) est dans un autre dépôt, `tcc2320_front_end_flutter`, et utilise l'API sous `/v1`. L'utilisateur l'a choisie comme frontend de ce serveur le 30 décembre 2026 ; `mobile/` et `web/` restent et fonctionnent toujours.
+L'application Flutter « Livra » (livreur et administration) est dans un autre dépôt, `tcc2320_front_end_flutter`, et utilise l'API sous `/v1`. L'utilisateur l'a choisie comme frontend de ce serveur le 30 décembre 2026. La première application du livreur, `mobile/`, a été retirée à sa demande le 31 décembre 2026 ; elle reste dans l'historique de Git. `web/` reste : c'est le seul endroit où inviter un administrateur sans la commande.
 
-- Mobile et web ne parlent qu'à l'API, jamais à la base. Seule exception : le mobile charge le fond de carte directement auprès du service cartographique.
+- Livra et web ne parlent qu'à l'API, jamais à la base. Seule exception : Livra charge le fond de carte directement auprès du service cartographique.
 - Tout calcul de tournée se fait sur le serveur (EF7.6). Le téléphone détecte l'écart au chemin et demande le recalcul.
-- `mobile/web/` ne sert qu'à tester dans un navigateur ; ce n'est pas une cible de livraison.
+- Les routes du livreur hors de `/v1` (`/moi`, `/tournees`, `/signalements`...) n'ont plus d'application qui les appelle ; `web/` n'utilise que `/administration`. Leurs tests prouvent toujours le moteur et la validation : ne pas les retirer sans demande.
 
 ## Commandes
 
@@ -68,12 +67,11 @@ pnpm lint
 pnpm test
 pnpm build        # vérifie aussi les types
 
-# Mobile
-cd mobile
+# Livra, depuis son dépôt
 flutter pub get
-flutter run                                 # émulateur ou téléphone Android
-flutter run -d chrome --web-port 5174       # écrans ; l'API refuse tout autre port
-flutter analyze
+flutter run -d chrome --web-port 5174 --dart-define=API_URL=http://localhost:8000   # livreur ; l'API refuse tout autre port
+flutter run -d chrome -t lib/main_admin.dart --web-port 5173 --dart-define=API_URL=http://localhost:8000
+dart analyze
 flutter test
 ```
 
@@ -98,10 +96,10 @@ Points que les documents laissent ouverts ou contradictoires.
 - **Points d'une tournée** : 40 colis à livrer au plus. Le nom et la priorité se modifient (`PUT /tournees/{id}/points/{id}`) ; changer la priorité efface le rang jusqu'au prochain calcul. Un colis marqué ne se retire pas. Retirer le dernier colis à livrer archive la tournée si d'autres sont marqués.
 - **Mot de passe oublié** : réinitialisation par un code OTP envoyé par email. Le code (6 chiffres) est haché en base, à usage unique, valable 15 minutes et 5 essais ; seul le dernier envoyé compte. Un code par minute et cinq par heure au plus : au-delà, la demande est ignorée sans le dire. La réponse de l'API est la même que l'email existe ou non. Changer le mot de passe déconnecte tous les téléphones.
 - **Durée de vie des lieux** (`app/conservation.py`) : douze mois après la fin d'une tournée, ou à la fermeture du compte, le libellé et la position de ses points deviennent vides et les étapes de son tracé perdent leur contenu. Les lignes restent, car l'historique et les statistiques les comptent. L'API s'en charge au démarrage puis chaque jour ; `GET /tournees/{id}` rend alors `points` vide. Une tournée non terminée n'est pas touchée.
-- **Responsable des données** : le groupe TCC2320. L'adresse de contact manque encore dans `lib/ecrans/donnees.dart` et, pour Livra, dans le réglage `CONTACT` : l'utilisateur la donnera avant la publication. Ne pas écrire l'adresse Gmail actuelle dans le dépôt.
+- **Responsable des données** : le groupe TCC2320. L'adresse de contact manque encore, dans le réglage `CONTACT` de Livra : l'utilisateur la donnera avant la publication. Ne pas écrire l'adresse Gmail actuelle dans le dépôt.
 - **Envoi des emails : Gmail**, avec un compte dédié au projet, par `smtp.gmail.com` et un mot de passe d'application rangé dans `api/.env`. Tous les envois passent par `app/courriels.py`, en tâche de fond (`BackgroundTasks`) ; les tests remplacent Gmail et lisent les emails dans la fixture `boite_mail` (l'offre gratuite de Render bloque le SMTP, à revoir au déploiement).
-- **API de Livra (`app/v1/`)** : son format vient de son client (`depot_http.dart`, `depot_admin_http.dart` dans son dépôt), qui fait foi. Ne pas le changer d'un seul côté. Elle n'a ni moteur ni règle à elle : tout passe par `moteur.py`, `validation.py` et `app/tournees.py`.
-- **Compte par téléphone** : un livreur a un email (ancienne application) ou un téléphone au format `+228...` (Livra), jamais aucun des deux. Dans Livra, l'email est facultatif et ne sert qu'au « mot de passe oublié » ; la réponse est la même que le numéro existe, ait un email ou non.
+- **API de Livra (`app/v1/`)** : son format vient de son client (`depot_http.dart`, `lib/admin/donnees/depot.dart` dans son dépôt), qui fait foi. Ne pas le changer d'un seul côté. Elle n'a ni moteur ni règle à elle : tout passe par `moteur.py`, `validation.py` et `app/tournees.py`.
+- **Compte par téléphone** : un livreur a un email (première application) ou un téléphone au format `+228...` (Livra), jamais aucun des deux. Dans Livra, l'email est facultatif et ne sert qu'au « mot de passe oublié » ; la réponse est la même que le numéro existe, ait un email ou non.
 - **Urgence de 1 à 5** : étend RG2 sans la contredire. Le moteur finit un niveau avant le suivant ; `URGENT` vaut 4 et 5, `NON_URGENT` 1 à 3, et la base refuse un désaccord entre `priorite` et `urgence`.
 - **Pénalité en minutes** : s'ajoute après `facteurPenalite` ; 0 au départ, donc l'exemple du dossier reste vrai.
 - **Tranche horaire** : 30, 60 ou 120 minutes. La changer ne réécrit pas les plages déjà validées.
@@ -136,7 +134,7 @@ Points que les documents laissent ouverts ou contradictoires.
 - Chaque suspension ou réactivation laisse une `DecisionCompte`, jamais supprimée. Le nom de l'administrateur y est recopié, car son compte peut être retiré ; le motif s'efface quand le livreur ferme son compte.
 - Paramètres : l'API est plus stricte que la base (`seuilValidation` de 2 à 20, car RG3 veut plusieurs livreurs). Un nouveau seuil s'applique au prochain signalement reçu, sans relire les anciens. `ecartMaxMetres` parvient au téléphone avec la tournée en cours.
 - **Comptes administrateurs** (`app/routes/administrateurs.py`) : le premier se crée par la commande, les suivants depuis la page web par un administrateur connecté. La personne invitée reçoit un code valable 24 heures et choisit elle-même son mot de passe ; `motDePasseHache` est vide en attendant. Tous ont les mêmes droits, et nul ne peut se retirer soi-même. `app/codes.py` sert aux codes des livreurs et des administrateurs.
-- Un navigateur n'a accès à l'API que depuis `WEB_URL` (`http://localhost:5173` par défaut) et `MOBILE_WEB_URL` (`http://localhost:5174`, l'application du livreur essayée dans Chrome).
+- Un navigateur n'a accès à l'API que depuis `WEB_URL` (`http://localhost:5173` par défaut) et `MOBILE_WEB_URL` (`http://localhost:5174`, Livra essayée dans Chrome).
 - Statistiques (`app/statistiques.py`) : quatre périodes, en jours ou en mois entiers. Un livreur est actif s'il a commencé une tournée ou envoyé un signalement. L'écart entre fin prévue et fin réelle est une médiane, calculée sur le dernier itinéraire ; `medianParArretMin` est ce qu'il faudrait ajouter à `dureeArretMin`.
 
 ### Ce qu'on sait de Valhalla
@@ -237,7 +235,7 @@ Paramètres modifiables par l'administrateur, à lire en base et jamais en dur :
 - La position n'est envoyée au serveur que pour un calcul ou un signalement. Pas de suivi en continu.
 - Fermeture d'un compte : effacer nom, email, lieux et trajets ; garder les signalements et les chiffres des tournées, sans lien avec l'identité.
 - Un compte administrateur ne se crée par aucune route publique : il faut la commande, ou un administrateur déjà connecté.
-- Ne jamais écrire dans les journaux un mot de passe, un jeton ou une position. Dans la version publiée du mobile, `debugPrint` est muet, car la carte y écrit l'adresse des tuiles manquées.
+- Ne jamais écrire dans les journaux un mot de passe, un jeton ou une position.
 
 ## Hors périmètre V1
 
@@ -245,12 +243,12 @@ Ne pas ajouter : accès pour clients, commerçants ou entreprises ; autre ville 
 
 ## Écrans
 
-- **Mobile** : connexion et inscription, accueil, ma tournée, navigation, signalement (par-dessus la carte, quatre choix), historique. Viser des téléphones d'entrée de gamme, peu de saisie et peu de données mobiles.
+- **Livra** : connexion et inscription, accueil, préparation, navigation, arrivée, signalement (par-dessus la carte, quatre choix), historique, profil, et sa propre administration. Viser des téléphones d'entrée de gamme, peu de saisie et peu de données mobiles.
 - **Web** : une seule page après connexion, quatre rubriques : statistiques, comptes repérés, paramètres, administrateurs (la quatrième manque au cahier des charges, décidé avec l'utilisateur).
 
 ## Style
 
-Le même pour le web et le mobile, choisi par l'utilisateur. Pas encore de nom ni de logo : ne rien inventer.
+Celui de `web/`, choisi par l'utilisateur. Livra a le sien, décrit par ses jetons (`lib/ui/jetons.dart`). Pas encore de logo : ne rien inventer.
 
 - Fond gris clair, cartes blanches très arrondies sans ombre, pastilles pour les menus et les choix, gros chiffres, police Urbanist.
 - Vert `#138250` (foncé `#0E6A41`, moyen `#4D9F78`, pâle `#E2F1EA`), page `#F2F2F2`, encre `#16191B`, texte discret `#63686B`, alerte `#C2410C`. Les couleurs du web sont des variables au début de `web/src/styles.css`.
@@ -273,22 +271,11 @@ Le même pour le web et le mobile, choisi par l'utilisateur. Pas encore de nom n
 - **API** : types partout, schémas Pydantic en entrée et en sortie. La logique du moteur et de la validation reste dans des fonctions testables sans HTTP.
 - **Web** : `erasableSyntaxOnly` interdit les `enum` TypeScript, utiliser des unions de chaînes ; `verbatimModuleSyntax` impose `import type`.
 - **Web, organisation** : `src/api.ts` est le seul contact avec l'API (types, jeton gardé dans l'onglet), `src/outils.ts` les hooks (`useDonnees`, `useEnvoi`), `src/composants.tsx` les pièces communes, puis un fichier par rubrique. Pas de routeur ni de bibliothèque de graphiques. Les tests remplacent l'API par `src/tests/faux-serveur.ts`.
-- **Mobile** : les widgets Material viennent de `package:material_ui/material_ui.dart`, pas de `package:flutter/material.dart`.
-- **Mobile, organisation** : `lib/api.dart` est le seul contact avec l'API (erreurs `ErreurApi` en français), `lib/compte.dart` le livreur connecté (`Compte.de(context)`), `lib/coffre.dart` le stockage sécurisé (jeton et profil), `lib/tournee.dart` la tournée en cours, la recherche de lieux et le calcul (`Tournees.de(context)`), `lib/position.dart` l'autorisation et la lecture du GPS, `lib/guidage.dart` les calculs de la navigation, sans écran (`Avancee`, `Ecart`, `Compteur`), `lib/signalement.dart` la rue touchée et l'envoi d'un signalement (`Signalisation`), `lib/ecrans/donnees.dart` ce que le livreur lit sur ses données (d'accord avec `docs/donnees_personnelles.md`), `lib/formulaire.dart` les formulaires (`Envoi`, `Champ`, `PageFormulaire`), `lib/theme.dart` la palette, `lib/composants.dart` les pièces communes, `lib/carte.dart` le fond de carte (`CarteLome`), puis un fichier par écran dans `lib/ecrans/`. Navigation par `Navigator` et état par `ValueNotifier`, sans autre paquet. Préférer les paquets qui marchent aussi sur iOS.
-- **Mobile, compte** : `main.dart` choisit le premier écran (connexion, compte suspendu ou accueil) et y ramène seul à chaque changement : ne pas fermer d'écran soi-même après une connexion, une déconnexion ou une suspension. Sans réseau, l'application s'ouvre avec le profil gardé dans le téléphone.
-- **Mobile, position** : l'accord n'est envoyé à l'API que si Android autorise aussi la position. Un refus d'Android laisse l'interrupteur éteint. `lirePosition()` lève `ErreurPosition`, avec un message par panne ; une position approximative est refusée. Si le livreur écarte la fenêtre « précision de la position » de Google ou tarde à y répondre, on lit le GPS du téléphone sans passer par Google, et on s'en souvient. `SuiviPosition` suit le livreur pendant la navigation (une position tous les 10 m) et s'arrête dès que l'écran n'est plus visible : jamais de lecture en arrière-plan.
-- **Mobile, saisie d'une tournée** : la tournée s'ouvre côté API au premier colis ajouté. Un colis modifié garde sa place à l'écran jusqu'au prochain calcul. Pour changer l'endroit d'un colis, on le retire et on le rajoute. Rien de flottant ne doit cacher le bouton du bas.
-- **Mobile, navigation** (`lib/ecrans/navigation.dart`) : le recalcul automatique ne part que d'ici, quand la liste n'est pas ouverte par-dessus. Après un calcul réussi, 20 s avant un autre pour écart ; après un échec, une minute. Une position plus floue que `ecartMaxMetres` ne prouve pas un écart, ni la marche entre la rue et la porte du client. L'écran reste allumé (`wakelock_plus`). L'agrandissement des textes y est plafonné à 1,3, pour garder la carte visible.
-- **Mobile, marquage** : il s'annule par le message affiché, ou depuis la liste (« Remettre à livrer »), sauf le dernier colis, qui demande une confirmation.
-- **Mobile, hors connexion** (`lib/attente.dart`, `Tournees`) : un marquage s'écrit d'abord dans le téléphone, puis part ; `enCours` est ce que le serveur a dit, plus les marquages en attente. Les envois passent un par un, dans l'ordre, et avant tout autre changement ou calcul. Un marquage ne quitte la file que si le serveur l'a reçu ou refusé pour de bon (`ErreurApi.definitive`). `Api.horsLigne` change à chaque demande ; tant qu'il est vrai, un essai part toutes les 15 s, jamais en arrière-plan. La tournée gardée est chiffrée et s'efface à la déconnexion ; les marquages restent, sans nom ni position.
-- **Mobile, historique** : on y lit l'heure de fin, pas une durée. La base ne connaît que l'ouverture de la tournée, qui se prépare parfois la veille.
-- **Mobile, signalement** : il s'ouvre par-dessus la navigation. Pendant ce temps, la carte ne suit plus le livreur et aucun recalcul automatique ne part. La position envoyée est celle du livreur, pas celle du doigt. Sans réseau, rien n'est mis en attente. Quand le signalement est validé, la carte montre aussitôt la route écartée, mais le chemin ne change que si le livreur touche « Recalculer » (RG8).
-- **Mobile, tests** : `test/outils.dart` fournit `FauxServeur`, `FauxGps`, `demarrerConnecte()` et `toucher()`. `CarteLome.fabriquerTuiles` y remplace les tuiles d'Internet.
-- **Mobile, adresse de l'API** : trouvée seule pendant les essais ; sinon `--dart-define=API_URL=...`, obligatoire et en `https` pour une version publiée.
-- **Mobile, signature** : la clé et `key.properties` sont hors du dépôt, sur le PC de l'utilisateur (`mobile/README.md`). Ne jamais afficher ni commiter leur contenu. Sans elles, l'APK sort non signé : ne pas revenir à la clé d'essai.
-- **Numéro de version** : le même dans `api/main.py`, `web/package.json`, `mobile/pubspec.yaml` et `lib/carte.dart`.
-- **Mobile, fond de carte** : `tile.openstreetmap.org`, changeable par `CARTE_URL`. Ses règles interdisent de télécharger la carte à l'avance ou de proposer une carte hors connexion : seules les zones déjà regardées restent en cache, 7 jours et 100 Mo au plus. La mention « © OpenStreetMap » doit rester visible.
-- **Mobile, nom** : « Livraisons » est provisoire (`nomApplication` dans `lib/main.dart`, `AndroidManifest.xml`, `web/`). L'identifiant `com.tcc2320.mobile` est à fixer avant toute publication.
+- **Livra, organisation** : son README décrit son code. `lib/donnees/depot_http.dart` et `lib/admin/donnees/depot.dart` parlent à l'API, `lib/donnees/faux/` remplace le serveur dans la démonstration et les tests. Après un changement d'écran voulu : `flutter test --update-goldens test/captures`, regarder les images, puis refaire celles de `docs/captures/`.
+- **Livra, règles à garder** : aucune position lue avant l'accord ni en arrière-plan ; la position envoyée avec un signalement est celle du livreur, pas celle du doigt ; un marquage s'écrit d'abord dans le téléphone, puis part dans l'ordre ; un signalement n'est jamais mis en attente ; une position imprécise ne prouve pas un écart.
+- **Livra, fond de carte** : `tile.openstreetmap.org` par défaut. Ses règles interdisent de télécharger la carte à l'avance ou de proposer une carte hors connexion. La mention « © OpenStreetMap » doit rester visible.
+- **Livra, avant publication** : l'identifiant Android est encore `com.example...`, la signature est celle d'essai, une adresse d'API sans `https` n'est pas refusée et le cache de carte peut atteindre 1 Go. La clé de signature faite pour la première application et son `key.properties` sont hors du dépôt, sur le PC de l'utilisateur : ne jamais afficher ni commiter leur contenu.
+- **Numéro de version** : le même dans `api/main.py`, `web/package.json` et `pubspec.yaml` de Livra.
 - Tests obligatoires pour le moteur d'optimisation et la validation des signalements.
 - Secrets dans `api/.env`, jamais commité ; tenir à jour `api/.env.example`.
 
@@ -311,11 +298,11 @@ Commiter sur `develop` à chaque fonctionnalité finie et testée et à chaque b
 Commits en français, un sujet par commit, au format `type(portée): description` :
 
 - types : `feat`, `fix`, `refactor`, `test`, `docs`, `chore`
-- portées : `api`, `mobile`, `web` ; aucune portée si le commit touche tout le projet
+- portées : `api`, `web` ; aucune portée si le commit touche tout le projet
 - description à l'infinitif, en minuscules, sans point final, 72 caractères au plus
 
 ```
 feat(api): ajouter l'inscription du livreur
-fix(mobile): conserver la tournée tracée hors connexion
+fix(web): garder la rubrique ouverte après une erreur
 test(api): couvrir le choix entre embouteillage et détour
 ```

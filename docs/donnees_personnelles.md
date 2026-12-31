@@ -1,12 +1,12 @@
 # Données personnelles
 
-Ce que l'application garde sur les personnes, pourquoi, et ce qui reste à faire avant de l'ouvrir au public. Relu le 26 décembre 2026 avec le texte officiel de la loi togolaise n° 2019-014 du 29 octobre 2019 ([Journal officiel n° 26 ter, PDF](https://www.afapdp.org/wp-content/uploads/2020/02/TOGO-JOS_29_10_2019-64E-ANNEE-N%C2%B026-TER.pdf)).
+Ce que l'application garde sur les personnes, pourquoi, et ce qui reste à faire avant de l'ouvrir au public. Mis à jour le 31 décembre 2026 pour Livra, notre application. Relu le 26 décembre 2026 avec le texte officiel de la loi togolaise n° 2019-014 du 29 octobre 2019 ([Journal officiel n° 26 ter, PDF](https://www.afapdp.org/wp-content/uploads/2020/02/TOGO-JOS_29_10_2019-64E-ANNEE-N%C2%B026-TER.pdf)).
 
 Ce document a été écrit par notre groupe. Ce n'est pas l'avis d'un juriste.
 
 ## Qui est responsable
 
-Le groupe TCC2320, qui a créé l'application. L'adresse où écrire n'est pas encore choisie. Elle est à ajouter avant la publication : dans l'écran « Vos données » (`mobile/lib/ecrans/donnees.dart`), et dans Livra par le réglage `CONTACT`.
+Le groupe TCC2320, qui a créé l'application. L'adresse où écrire n'est pas encore choisie. Elle est à ajouter avant la publication, par le réglage `CONTACT` de Livra.
 
 ## Ce que nous gardons
 
@@ -15,7 +15,8 @@ Le groupe TCC2320, qui a créé l'application. L'adresse où écrire n'est pas e
 | Donnée | Pourquoi | Combien de temps |
 |---|---|---|
 | Nom | S'adresser au livreur, le reconnaître dans l'administration | Jusqu'à la fermeture du compte |
-| Email, ou téléphone dans l'application Flutter (Livra), où l'email est facultatif | Se connecter ; recevoir un code pour l'email | Jusqu'à la fermeture du compte |
+| Téléphone | Se connecter | Jusqu'à la fermeture du compte |
+| Email, facultatif | Recevoir un code en cas de mot de passe oublié. Les comptes de la première application s'en servaient pour se connecter | Jusqu'à la fermeture du compte |
 | Mot de passe, haché | Se connecter. Personne ne peut le lire | Jusqu'à la fermeture du compte |
 | Engin | Écarter les voies interdites | Sans limite |
 | Date d'inscription | Compter les nouveaux comptes | Sans limite, sans nom après la fermeture du compte |
@@ -24,7 +25,7 @@ Le groupe TCC2320, qui a créé l'application. L'adresse où écrire n'est pas e
 | Tournées : lieux de livraison, leur quartier, et chemin calculé depuis la position du livreur | Guider, montrer l'historique | 12 mois après la fin de la tournée, ou jusqu'à la fermeture du compte |
 | Tournées : dates, nombre de colis, kilomètres | Montrer l'historique, établir les statistiques | Sans limite, sans nom après la fermeture du compte |
 | Signalements : rue, position du livreur, heure | Connaître l'état des routes | Sans limite : rien ne s'efface (RG5) |
-| Session, sous forme d'empreinte | Rester connecté | 30 jours après le dernier usage, jeton de renouvellement de Livra compris ; 12 heures pour un administrateur |
+| Session, sous forme d'empreinte | Rester connecté | 30 jours après le dernier usage, jeton de renouvellement compris ; 12 heures pour un administrateur |
 | Code par email, haché | Changer de mot de passe | 15 minutes, puis effacé à une demande suivante ; 24 heures pour une invitation |
 | Mots de passe refusés, email ou téléphone illisible | Bloquer les essais répétés | 15 minutes, puis effacés à la connexion suivante |
 | Nom et email des administrateurs | Ouvrir la page d'administration | Jusqu'à leur retrait. Le nom reste à côté des suspensions qu'ils ont décidées |
@@ -33,14 +34,14 @@ Le numéro de téléphone ne sert qu'à se connecter : l'API n'appelle pas et n'
 
 ### Dans le téléphone
 
-La session, le profil, la tournée en cours et les livraisons à envoyer, chiffrés. Ils s'effacent à la déconnexion ; les livraisons pas encore envoyées restent jusqu'à leur envoi, sans nom ni position. Dans Livra, les kilomètres de la tournée en cours restent aussi, et la fermeture du compte efface tout. Les morceaux de carte déjà vus restent 7 jours.
+La session, le profil, la tournée en cours et les livraisons à envoyer, chiffrés. Ils s'effacent à la déconnexion ; les livraisons pas encore envoyées restent jusqu'à leur envoi, sans nom ni position, comme les kilomètres de la tournée en cours. La fermeture du compte efface tout. Les morceaux de carte déjà vus restent un temps dans le téléphone.
 
 ### La position
 
-- Elle n'est lue que si le livreur a donné son accord, éteint au départ.
+- Elle n'est lue que si le livreur a donné son accord, en cochant une case vide au départ.
 - Pendant la navigation, elle reste dans le téléphone. L'application ne la lit jamais en arrière-plan.
-- Elle ne part au serveur que pour un calcul ou un signalement, jamais en continu. Livra l'envoie aussi pour chercher un lieu ou montrer les rues proches ; le serveur s'en sert pour répondre et ne la garde pas.
-- Le livreur peut retirer son accord à tout moment dans son profil. Le calcul, le guidage et le signalement s'arrêtent alors. Dans Livra, l'application s'arrête alors sur l'écran qui demande l'accord : le livreur peut y fermer son compte, ou revenir au profil en le redonnant.
+- Elle ne part au serveur que pour un calcul, un signalement, une recherche de lieu ou les rues proches, jamais en continu. Pour les deux derniers, le serveur s'en sert pour répondre et ne la garde pas.
+- Le livreur peut retirer son accord à tout moment dans son profil. Le calcul, le guidage et le signalement s'arrêtent alors : l'application reste sur l'écran qui demande l'accord. Le livreur peut y fermer son compte, ou revenir au profil en le redonnant.
 
 ### Les clients
 
@@ -60,14 +61,12 @@ Rien n'est vendu ni utilisé pour de la publicité. Valhalla tourne sur notre se
 
 ## Les droits du livreur
 
-Le livreur a les mêmes droits dans l'application de `mobile/` et dans Livra.
-
 | Droit | Comment |
 |---|---|
-| Être informé (art. 18 et 35) | « Ce que nous faisons de vos données », avant de créer le compte et dans le profil ; dans Livra, avant de donner son accord et dans le profil |
-| Consentir et changer d'avis (art. 14) | L'interrupteur « Utiliser ma position » ; dans Livra, « Retirer mon accord à la géolocalisation » |
+| Être informé (art. 18 et 35) | La politique de données personnelles, avant de donner son accord et dans le profil |
+| Consentir et changer d'avis (art. 14) | La case à cocher après l'inscription ; « Retirer mon accord à la géolocalisation » dans le profil |
 | Accéder à ses données, en recevoir une copie (art. 39 et 40) | Profil et historique dans l'application ; copie complète sur demande écrite |
-| Rectifier (art. 46) | Nom et engin dans le profil, et aussi téléphone et email dans Livra ; le reste sur demande, réponse sous un mois |
+| Rectifier (art. 46) | Nom, téléphone, email et engin dans le profil ; le reste sur demande, réponse sous un mois |
 | S'opposer, faire effacer (art. 45 à 48) | « Fermer mon compte » ; le reste sur demande, réponse sous un mois |
 | Se plaindre | À l'IPDCP, l'Instance de protection des données à caractère personnel (art. 13 et 47) |
 
@@ -99,7 +98,7 @@ SELECT d.prise_le, d.type, d.motif
 - Un livreur n'accède qu'à ses propres données. Un compte suspendu n'accède plus à rien.
 - La page d'administration a ses propres comptes, qu'aucune inscription publique ne crée.
 - Ni mot de passe, ni session, ni position dans le journal du serveur. Il contient en revanche l'adresse Internet des téléphones et la page demandée. Ce qui suit le « ? » d'une adresse, comme un lieu cherché ou une position, en est retiré.
-- La version publiée de l'application refuse une adresse de serveur sans `https`.
+- **À faire dans Livra avant la publication** : refuser une adresse de serveur sans `https`.
 
 Les contrôles faits sont dans le [rapport de tests](verification.md#sécurité).
 

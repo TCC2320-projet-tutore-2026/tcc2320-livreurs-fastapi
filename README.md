@@ -1,15 +1,17 @@
 # Application d'optimisation des livraisons
 
-Application Android gratuite pour les livreurs de Lomé. Le livreur saisit ses colis, et l'application lui donne l'ordre de passage et le chemin à suivre, colis urgents d'abord. Les livreurs signalent aussi les problèmes de route, et ces signalements corrigent les calculs de tous.
+Livra est une application Android gratuite pour les livreurs de Lomé. Le livreur saisit ses colis, et l'application lui donne l'ordre de passage et le chemin à suivre, colis urgents d'abord. Les livreurs signalent aussi les problèmes de route, et ces signalements corrigent les calculs de tous.
+
+Ce dépôt contient le serveur et une page d'administration. L'application Livra est dans le dépôt [tcc2320_front_end_flutter](https://github.com/TCC2320-projet-tutore-2026/tcc2320_front_end_flutter).
 
 Projet de groupe, version 1.0.0. Tout tourne pour l'instant sur un PC : l'application n'est ni hébergée ni publiée.
 
 <table>
 <tr>
-<td width="25%"><img src="docs/captures/recherche.jpg" alt="Recherche d'un lieu"></td>
-<td width="25%"><img src="docs/captures/ordre.jpg" alt="Colis dans l'ordre de passage"></td>
-<td width="25%"><img src="docs/captures/navigation.jpg" alt="Carte avec le chemin à suivre"></td>
-<td width="25%"><img src="docs/captures/signaler.jpg" alt="Choix du problème à signaler"></td>
+<td width="25%"><img src="docs/captures/recherche.png" alt="Recherche d'un lieu"></td>
+<td width="25%"><img src="docs/captures/ordre.png" alt="Colis dans l'ordre de passage"></td>
+<td width="25%"><img src="docs/captures/navigation.png" alt="Carte avec le chemin à suivre"></td>
+<td width="25%"><img src="docs/captures/signaler.png" alt="Choix du problème à signaler"></td>
 </tr>
 <tr>
 <td align="center">Chercher un lieu</td>
@@ -36,26 +38,26 @@ Projet de groupe, version 1.0.0. Tout tourne pour l'instant sur un PC : l'applic
 
 **Pour le livreur, dans l'application**
 
-- Créer un compte, choisir son engin (moto ou voiture), retrouver son mot de passe par email.
-- Ajouter ses colis en cherchant un lieu connu, même mal écrit, ou en touchant la carte.
+- Créer un compte avec son téléphone, choisir son engin (moto ou voiture), retrouver son mot de passe par email.
+- Ajouter ses colis en cherchant un lieu connu, même mal écrit, ou en plaçant une épingle sur la carte. Chacun a une urgence de 1 à 5.
 - Obtenir l'ordre de passage et le chemin, recalculés s'il s'écarte de la route ou change ses colis.
 - Marquer chaque colis « livré » ou « client absent ».
 - Signaler une route dégradée, un embouteillage, une voie interdite ou une route redevenue praticable.
 - Continuer sans Internet une tournée déjà calculée : les livraisons marquées partent au retour du réseau.
 - Revoir ses tournées passées.
 
-**Pour l'administrateur, dans la page web**
+**Pour l'administrateur, dans la page web ou dans Livra**
 
 - Consulter les statistiques.
 - Voir les comptes dont les signalements ont été contredits, les suspendre ou les réactiver.
 - Régler les paramètres du calcul et des signalements.
-- Inviter ou retirer d'autres administrateurs.
+- Inviter ou retirer d'autres administrateurs, dans la page web seulement.
 
 ## Comment ça marche
 
 ```mermaid
 flowchart LR
-    M["Application du livreur"] <--> A["API<br>moteur de calcul"]
+    M["Livra<br>application du livreur"] <--> A["API<br>moteur de calcul"]
     W["Page d'administration"] <--> A
     A <--> B[("Base de données")]
     A --> V["Valhalla<br>temps et chemins"]
@@ -68,7 +70,7 @@ flowchart LR
 1. Notre moteur lit dans la base les routes à éviter : celles qui sont dégradées, et celles qui sont interdites à l'engin du livreur.
 2. Valhalla, un calculateur d'itinéraires libre, donne les temps entre tous les points sans passer par ces routes.
 3. Notre moteur corrige ces temps quand un embouteillage est probable à cette heure-là.
-4. Il choisit l'ordre : les colis urgents, puis les autres. Dans chaque groupe, il va toujours au point atteint le plus vite.
+4. Il choisit l'ordre : les colis les plus urgents d'abord. À urgence égale, il va toujours au point atteint le plus vite.
 5. Valhalla trace le chemin dans cet ordre, et l'application l'affiche.
 
 Exemple : A est à 6 minutes et B à 8 minutes, mais un embouteillage est connu sur la route de A. La traverser prend 6 × 1,5 = 9 minutes, et la contourner 10. Le livreur va donc d'abord en B.
@@ -96,7 +98,7 @@ Sans l'accord du livreur, sa position n'est pas utilisée. Elle n'est envoyée a
 |---|---|---|
 | API | `api/` | Python 3.14, FastAPI, SQLAlchemy, Alembic |
 | Base de données | | PostgreSQL 18 |
-| Application du livreur | `mobile/` | Flutter 3.50 |
+| Application du livreur (Livra) | dans son dépôt | Flutter 3.50 |
 | Page d'administration | `web/` | React 19, TypeScript 6, Vite 8 |
 | Temps et chemins | `valhalla/` | Valhalla, dans Docker |
 | Carte, rues et lieux | | OpenStreetMap |
@@ -143,31 +145,13 @@ python -m app.demonstration
 
 La dernière commande crée la base `tcc2320_demo`, affiche les comptes à utiliser et démarre l'API. Laisser cette fenêtre ouverte. Avant une présentation, ajouter `--neuve` pour repartir de données fraîches.
 
-**4. Lancer l'application du livreur**, dans une autre fenêtre, depuis la racine
+**4. Lancer Livra**, dans une autre fenêtre, depuis le dossier où ranger son dépôt
 
 ```powershell
-cd mobile
+git clone https://github.com/TCC2320-projet-tutore-2026/tcc2320_front_end_flutter.git
+cd tcc2320_front_end_flutter
 flutter pub get
-flutter run -d chrome --web-port 5174
 ```
-
-Garder ce port, l'API refuse les autres. Avec un émulateur Android lancé : `flutter run`.
-
-**5. Lancer la page d'administration**, dans une autre fenêtre, depuis la racine
-
-```powershell
-cd web
-pnpm install
-pnpm dev
-```
-
-Elle s'ouvre sur http://localhost:5173.
-
-Pour travailler avec ses propres données, ou si quelque chose bloque, suivre la [documentation technique](docs/documentation_technique.md#2-installation).
-
-### Avec l'application Flutter (Livra)
-
-Livra, dans le dépôt [tcc2320_front_end_flutter](https://github.com/TCC2320-projet-tutore-2026/tcc2320_front_end_flutter), réunit l'application du livreur et l'administration. Elle utilise la même API et remplace les étapes 4 et 5. Depuis son dossier, après `flutter pub get` :
 
 ```powershell
 # Application du livreur, dans Chrome
@@ -178,7 +162,19 @@ flutter run --dart-define=API_URL=http://10.0.2.2:8000
 flutter run -d chrome -t lib/main_admin.dart --web-port 5173 --dart-define=API_URL=http://localhost:8000
 ```
 
-Le livreur s'y connecte avec un téléphone : `python -m app.demonstration` affiche le numéro et le mot de passe à utiliser. Si la base de démonstration date d'avant, la recréer avec `--neuve`.
+Garder ces ports, l'API refuse les autres. Le livreur se connecte avec un téléphone : l'étape 3 affiche le numéro et le mot de passe à utiliser. Si la base de démonstration date d'avant, la recréer avec `--neuve`.
+
+**5. Lancer la page d'administration**, dans une autre fenêtre, depuis la racine de ce dépôt
+
+```powershell
+cd web
+pnpm install
+pnpm dev
+```
+
+Elle s'ouvre sur http://localhost:5173, comme l'administration de Livra : fermer l'une avant d'ouvrir l'autre.
+
+Pour travailler avec ses propres données, ou si quelque chose bloque, suivre la [documentation technique](docs/documentation_technique.md#2-installation).
 
 ## Lancer les tests
 
@@ -190,9 +186,9 @@ Ceux de l'API demandent une base vide, à créer une seule fois :
 
 | Dossier | Commandes | Tests |
 |---|---|---|
-| `api/` | `pytest` (environnement activé) | 425 |
-| `mobile/` | `flutter analyze`, `flutter test` | 119 |
+| `api/` | `pytest` (environnement activé) | 433 |
 | `web/` | `pnpm lint`, `pnpm test`, `pnpm build` | 18 |
+| Livra | `dart analyze`, `flutter test` | 95 |
 
 Le [rapport de tests](docs/verification.md) donne la preuve de chaque exigence du cahier des charges.
 
@@ -200,7 +196,6 @@ Le [rapport de tests](docs/verification.md) donne la preuve de chaque exigence d
 
 ```
 api/        API : comptes, signalements, calcul des tournées
-mobile/     Application du livreur
 web/        Page d'administration
 valhalla/   Réglages du calcul de chemin
 docs/       Rapports, guide et documentation
@@ -214,7 +209,7 @@ Le développement se fait sur la branche `develop`. La branche `main` contient l
 - L'ordre proposé est bon, mais pas toujours le plus court possible : la règle choisie est simple et rapide à calculer.
 - Les temps sont des estimations. L'application ne connaît pas le trafic en direct, seulement les embouteillages signalés.
 - Sans Internet, on ne peut ni recalculer ni signaler.
-- L'application a été essayée dans Chrome et dans l'émulateur Android, pas encore sur un vrai téléphone ni dans la rue.
+- Livra a été essayée dans Chrome, pas encore sur Android ni dans la rue.
 
 ## Documentation
 
@@ -240,4 +235,4 @@ Le développement se fait sur la branche `develop`. La branche `main` contient l
 ## Données et licences
 
 - Carte, rues et lieux : © les contributeurs d'[OpenStreetMap](https://www.openstreetmap.org/copyright), sous licence ODbL.
-- Police Urbanist : [licence OFL](mobile/fonts/OFL.txt).
+- Police Urbanist, dans la page d'administration : [licence OFL](https://openfontlicense.org).

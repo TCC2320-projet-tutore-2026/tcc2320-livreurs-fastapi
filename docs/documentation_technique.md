@@ -19,7 +19,7 @@ Le livreur saisit ses colis. Le serveur calcule l'ordre de passage et le chemin,
 
 ```mermaid
 flowchart LR
-    M["Application du livreur<br>Flutter, Android"] <--> A["API<br>Python, FastAPI"]
+    M["Livra, application du livreur<br>Flutter, Android"] <--> A["API<br>Python, FastAPI"]
     W["Page d'administration<br>React"] <--> A
     A <--> B[("PostgreSQL")]
     A --> V["Valhalla<br>temps et chemins"]
@@ -46,7 +46,7 @@ Compter une petite heure, surtout en téléchargements. Les commandes sont pour 
 | PostgreSQL 18 | La base de données. Retenir le mot de passe choisi pendant l'installation |
 | Docker Desktop | Valhalla |
 | Node.js 24 et pnpm (`npm install -g pnpm`) | La page d'administration |
-| Flutter 3.50 et Chrome | L'application du livreur |
+| Flutter 3.50 et Chrome | Livra, l'application du livreur |
 | Android Studio | Seulement pour l'essayer sur Android |
 
 ### Étape 1. Récupérer le projet
@@ -103,17 +103,28 @@ http://127.0.0.1:8000/sante doit répondre que tout va bien. Laisser cette fenê
 
 Pour voir tout de suite l'application avec huit livreurs inventés, remplacer la dernière commande par `python -m app.demonstration`. Elle affiche les comptes à utiliser.
 
-### Étape 5. L'application du livreur
+### Étape 5. L'application du livreur (Livra)
 
-Dans une autre fenêtre, depuis la racine :
+Livra a son propre dépôt. Il contient l'application du livreur et une administration. Dans une autre fenêtre, depuis le dossier où le ranger :
 
 ```powershell
-cd mobile
+git clone https://github.com/TCC2320-projet-tutore-2026/tcc2320_front_end_flutter.git
+cd tcc2320_front_end_flutter
 flutter pub get
-flutter run -d chrome --web-port 5174
 ```
 
-Garder ce port, l'API refuse les autres. Sur Android : `flutter run`, une fois l'émulateur lancé. Un vrai téléphone ne trouve pas seul l'API du PC ; cet essai reste à faire.
+Puis lancer ce qu'il faut :
+
+```powershell
+# Application du livreur, dans Chrome
+flutter run -d chrome --web-port 5174 --dart-define=API_URL=http://localhost:8000
+# Application du livreur, dans l'émulateur Android
+flutter run --dart-define=API_URL=http://10.0.2.2:8000
+# Administration
+flutter run -d chrome -t lib/main_admin.dart --web-port 5173 --dart-define=API_URL=http://localhost:8000
+```
+
+Garder ces ports, l'API refuse les autres. Sans `API_URL`, Livra tourne avec ses propres données fictives. Le livreur se connecte avec un **numéro de téléphone**. L'administrateur est celui de l'étape 4. Le fond de carte vient d'OpenStreetMap, sans réglage.
 
 ### Étape 6. La page d'administration
 
@@ -125,32 +136,15 @@ pnpm install
 pnpm dev
 ```
 
-Ouvrir http://localhost:5173 et se connecter avec l'administrateur créé à l'étape 4.
-
-### Étape 7. L'application Flutter (Livra)
-
-Livra est le projet `tcc2320_front_end_flutter`, dans son propre dépôt. Il contient l'application du livreur et l'administration, et parle aux adresses `/v1` de cette API. Il remplace les étapes 5 et 6 : les deux administrations utilisent le même port, il faut donc fermer l'une avant d'ouvrir l'autre.
-
-Dans une autre fenêtre, depuis le dossier de Livra, `flutter pub get`, puis :
-
-```powershell
-# Application du livreur, dans Chrome
-flutter run -d chrome --web-port 5174 --dart-define=API_URL=http://localhost:8000
-# Application du livreur, dans l'émulateur Android
-flutter run --dart-define=API_URL=http://10.0.2.2:8000
-# Administration
-flutter run -d chrome -t lib/main_admin.dart --web-port 5173 --dart-define=API_URL=http://localhost:8000
-```
-
-Sans `API_URL`, Livra tourne avec ses propres données fictives. Le livreur s'y connecte avec un **numéro de téléphone** : un compte créé avec un email dans l'ancienne application n'y ouvre pas de session. L'administrateur est celui de l'étape 4. Le fond de carte vient d'OpenStreetMap, sans réglage.
+Ouvrir http://localhost:5173 et se connecter avec l'administrateur créé à l'étape 4. L'administration de Livra utilise le même port : fermer l'une avant d'ouvrir l'autre.
 
 ### Vérifier l'installation
 
 | Partie | Commandes | Résultat attendu |
 |---|---|---|
 | `api/` | `pytest` | Tous les tests passent. Ceux de `test_carte_reelle.py` s'ignorent si Valhalla est éteint |
-| `mobile/` | `flutter analyze`, `flutter test` | Aucun problème, tous les tests passent |
 | `web/` | `pnpm lint`, `pnpm test`, `pnpm build` | Aucune erreur |
+| Livra | `dart analyze`, `flutter test` | Aucun problème, tous les tests passent |
 
 ## 3. Organisation du code
 
@@ -160,13 +154,12 @@ api/        API : comptes, signalements, calcul des tournées
               app/v1/ l'API de l'application Flutter
   tests/      les tests
   migrations/ les changements successifs de la base
-mobile/     Application du livreur
-  lib/        le code ; lib/ecrans/ contient un fichier par écran
-  test/       les tests
 web/        Page d'administration : src/ contient un fichier par rubrique
 valhalla/   Réglages du calcul de chemin
 docs/       Documentation
 ```
+
+Livra est dans son propre dépôt, `tcc2320_front_end_flutter`. Son README décrit son code et ses réglages.
 
 Dans l'API, les fichiers à connaître :
 
@@ -343,7 +336,7 @@ La base refuse elle-même, sans compter sur le code :
 
 La description complète, avec les données échangées et un bouton d'essai, est sur http://127.0.0.1:8000/docs quand l'API tourne.
 
-L'API a deux portes sur la même base et le même calcul : celle de `mobile/` et `web/`, décrite ici, et [celle de l'application Flutter](#application-flutter-v1), sous `/v1`.
+L'API a deux portes sur la même base et le même calcul : [celle de Livra](#application-flutter-v1), sous `/v1`, et la première, décrite ici. De celle-ci, `web/` utilise la partie `/administration`. Les parties comptes, tournées et terrain servaient à la première application du livreur, retirée le 31 décembre 2026 : elles marchent toujours, mais plus aucune application ne les appelle.
 
 **Règles communes**
 
@@ -527,13 +520,21 @@ stateDiagram-v2
 
 ## 9. Application du livreur
 
-- **Position** : lue en continu pendant la navigation seulement, écran allumé. Elle n'est envoyée au serveur que pour un calcul ou un signalement.
-- **Sans réseau** : la tournée reste utilisable. Les marquages s'écrivent d'abord dans le téléphone, puis partent dans l'ordre au retour du réseau. Ni calcul ni signalement hors connexion.
-- **Kilomètres** : additionnés par le téléphone, qui n'envoie que le total à la fin.
-- **Dans le téléphone** : le jeton, le profil et la tournée en cours, chiffrés, et effacés à la déconnexion.
-- **Fond de carte** : celui d'OpenStreetMap. Les zones déjà vues restent 7 jours, 100 Mo au plus. Ses règles interdisent de télécharger la carte à l'avance.
+Ce qui suit décrit Livra. Son code et ses réglages sont expliqués dans le README de son dépôt.
 
-L'adresse de l'API se trouve toute seule pendant les essais. Pour une version publiée, la donner en `https` : `--dart-define=API_URL=...`. La marche à suivre et la clé de signature sont expliquées dans [mobile/README.md](../mobile/README.md#construire-la-version-publiée).
+- **Position** : lue en continu pendant la navigation seulement, écran allumé. Elle part au serveur pour un calcul, un signalement, une recherche de lieu ou les rues proches, jamais en continu.
+- **Sans réseau** : la tournée reste utilisable. Les marquages s'écrivent d'abord dans le téléphone, puis partent au retour du réseau. Ni calcul, ni signalement, ni fin de tournée hors connexion.
+- **Kilomètres** : additionnés par le téléphone, qui n'envoie que le total à la fin.
+- **Dans le téléphone** : les jetons, le profil et la tournée en cours, chiffrés.
+- **Fond de carte** : celui d'OpenStreetMap. Les zones déjà vues restent un temps dans le téléphone. Ses règles interdisent de télécharger la carte à l'avance.
+
+**Avant de publier Livra**, il reste à faire dans son dépôt :
+
+- choisir l'identifiant Android, encore `com.example...`, refusé par Google Play ;
+- mettre une vraie clé de signature : la version publiée est encore signée avec la clé d'essai. Ne jamais perdre cette clé, car Android refuse une mise à jour signée avec une autre ;
+- donner l'adresse de contact (`CONTACT`) et l'adresse de l'API en `https` ;
+- refuser une adresse d'API sans `https` : le code ne le fait pas encore ;
+- limiter la place prise par la carte : par défaut, elle peut aller jusqu'à 1 Go.
 
 ## 10. Page d'administration
 
@@ -583,9 +584,9 @@ Elle n'invite pas d'administrateur : cela se fait dans `web/` ou par la commande
 | `password authentication failed` | Mot de passe faux dans `api/.env`. Les caractères spéciaux s'écrivent encodés : `@` devient `%40` |
 | « Le service de carte ne répond pas » | Docker Desktop est fermé, ou Valhalla n'a pas fini de démarrer |
 | La recherche ne trouve aucun lieu | `python -m app.chargement` n'a pas été lancé |
-| L'application dans Chrome ne joint pas l'API | Elle doit être sur le port 5174 |
+| Livra dans Chrome ne joint pas l'API | L'application du livreur doit être sur le port 5174, l'administration sur le port 5173 |
 | Livra affiche des données inconnues | `API_URL` manque dans la commande : elle utilise ses données fictives |
-| Livra refuse un compte existant | Ce compte a été créé avec un email. S'inscrire avec un téléphone |
+| Livra refuse un compte existant | Ce compte a été créé avec un email, dans la première application. S'inscrire avec un téléphone |
 | Le port 8000 est pris | Une autre API tourne déjà : l'arrêter avec `Ctrl + C` |
 | Livra n'envoie aucun code | Le compte n'a pas d'email : il s'ajoute dans « Modifier mes informations » |
 | Aucun code par email | Compte Gmail à régler dans `api/.env`, avec un mot de passe d'application |

@@ -38,7 +38,7 @@ fastapi dev main.py
 
 L'API tourne sur http://127.0.0.1:8000 et sa documentation sur http://127.0.0.1:8000/docs. http://127.0.0.1:8000/sante dit si elle joint bien la base.
 
-L'application Flutter (Livra) utilise les adresses `/v1` de cette même API. Pour la lancer : [documentation technique](../docs/documentation_technique.md#étape-7-lapplication-flutter-livra).
+L'application du livreur (Livra) utilise les adresses `/v1` de cette même API. Pour la lancer : [documentation technique](../docs/documentation_technique.md#étape-5-lapplication-du-livreur-livra).
 
 Montrer l'application avec des données inventées (huit livreurs, leurs tournées et leurs signalements) :
 

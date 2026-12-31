@@ -6,21 +6,24 @@
 |---|---|
 | Exigences du cahier des charges | 38 sur 38 ont une preuve. EF8.1 et EF9.4 attendent l'hébergement pour être complètes |
 | Règles de gestion | 11 sur 11 |
-| Tests automatiques | 562 : 425 pour l'API, 119 pour l'application, 18 pour la page web. Tous réussis, à des dates différentes (voir ci-dessous) |
+| Tests automatiques | 546 : 433 pour l'API, 95 pour Livra, 18 pour la page web. Tous réussis, à des dates différentes (voir ci-dessous) |
 | Bugs trouvés pendant la validation | 3, tous corrigés |
-| Pas encore vérifié | L'usage sur un vrai téléphone et dans la rue, et l'application publiée avec un vrai serveur en `https` |
+| Pas encore vérifié | Livra sur Android, avec les vraies rues de Lomé, dans la rue, et publiée avec un vrai serveur en `https` |
 
 Fait le 26 décembre 2026, sur un PC Windows 11 avec PostgreSQL 18, Valhalla 3.9.3 et la carte OpenStreetMap du Togo.
 
-**Mis à jour le 30 décembre 2026**, avec l'API de l'application Flutter. Ce jour-là, 419 tests de l'API sur 425 ont été relancés et réussis. N'ont pas été relancés : les 6 qui demandent le vrai Valhalla, et ceux de `mobile/` et `web/`, dont seule une limite de réglage a changé.
+**Mis à jour le 31 décembre 2026**, avec Livra comme application du livreur. 427 tests de l'API sur 433 ont été relancés et réussis. N'ont pas été relancés : les 6 qui demandent le vrai Valhalla, et ceux de `web/`, dont seule une limite de réglage a changé depuis.
 
 ## Comment nous avons testé
 
 - **Tests de l'API** : `api/tests/`, cités `fichier::test`.
-- **Tests du mobile** : `mobile/test/`, cités par leur nom entre guillemets.
+- **Tests de Livra** : `test/`, dans son dépôt, cités par leur nom entre guillemets. « préparation » et « suivi » parcourent les écrans et les comparent à des images de référence, en clair et en sombre.
+- **Abréviations** : `T` désigne `test_v1_livreur`, `A` `test_v1_administration`.
 - **Tests du web** : `web/src/tests/`.
-- **Scénario** : la démonstration (`python -m app.demonstration`), jouée dans deux applications de livreurs et la page d'administration ouvertes en même temps, avec les vraies rues de Lomé.
-- **À la main** : chaque écran dans Chrome ; la position, la navigation et le mode avion aussi dans l'émulateur Android.
+- **Scénario** : la démonstration (`python -m app.demonstration`), jouée le 26 décembre 2026 dans deux applications de livreurs et la page d'administration ouvertes en même temps, avec les vraies rues de Lomé.
+- **Essai réel** : Livra dans Chrome, contre la vraie API (détail [plus bas](#application-flutter-v1)).
+
+**La première application du livreur a été retirée le 31 décembre 2026**, remplacée par Livra. Le scénario et les essais dans l'émulateur Android avaient été faits avec elle : ils prouvent ce que fait le serveur, mais restent à refaire avec Livra. Son code et ses 119 tests sont dans l'historique de Git.
 
 Pour relancer les tests : [documentation technique](documentation_technique.md#vérifier-linstallation).
 
@@ -29,26 +32,26 @@ Pour relancer les tests : [documentation technique](documentation_technique.md#v
 | Réf. | Exigence | Preuve |
 |---|---|---|
 | EF1.1 | Rien sans compte | `test_comptes::test_toutes_les_autres_routes_sont_fermees` ; les 57 routes fermées de l'API essayées sans jeton et avec un faux jeton répondent 401 |
-| EF1.2 | Inscription, connexion, profil | `test_comptes::test_inscription`, `test_comptes::test_modifier_le_profil`, « avec la position, puis réouverture déjà connecté » |
-| EF1.3 | Engin déclaré et modifiable | `test_comptes::test_modifier_le_profil`, « changer de nom et d’engin », « changer d’engin demande un nouveau calcul » |
-| EF1.4 | Consentement explicite et information sur les données | `test_comptes::test_retirer_puis_redonner_le_consentement`, « le refus du téléphone n’est pas pris pour un accord », « sans accord, rien n’est lu ni envoyé », « les écrans sans compte tiennent » |
-| EF1.5 | Compte suspendu bloqué | `test_comptes::test_compte_suspendu`, « en cours d’usage, tout est bloqué jusqu’à la levée », scénario |
-| EF2.1 | Point saisi par lieu ou sur la carte | `test_lieux::test_recherche`, « dix colis à la suite, puis leur ordre », « en touchant la carte, avec le nom de la rue » |
-| EF2.2 | Urgent ou non | `test_tournees::test_priorite_par_defaut`, « un geste sur « Urgent », puis un nouveau calcul » |
-| EF2.3 | Ajout ou retrait en route | `test_calcul::test_retirer_puis_recalculer`, « ajouter ou retirer en route recalcule au retour » |
-| EF2.4 | Livré ou client absent | `test_tournees::test_marquer_garde_l_ordre`, « un trajet complet, du premier au dernier colis » |
-| EF2.5 | Tournée finie archivée | `test_tournees::test_vie_complete`, `test_tournees::test_tournee_archivee_figee` |
-| EF3.1 | Position de départ | `test_calcul::test_calcul`, « chaque panne du GPS a son explication » |
-| EF3.2 | Position et heure jointes au signalement | `test_signalements::test_contenu_de_la_reponse`, « une rue se signale en trois gestes » |
-| EF3.3 | Écart au chemin transmis | « il faut trois constats de suite », « un écart provoque un seul recalcul » |
-| EF4.1 | Fond de carte d'un tiers | « la carte s’ouvre sur Lomé et nomme ses auteurs » |
-| EF4.2 | Points, ordre, chemin et position tracés | « un trajet complet, du premier au dernier colis », scénario |
-| EF4.3 | Guidage léger, sans voix | « la carte suit le livreur jusqu’à ce qu’il la déplace », scénario |
-| EF4.4 | Rue choisie sans quitter la navigation | `test_carte::test_rue_touchee`, « on change de rue ou on renonce sans quitter la carte » |
-| EF4.5 | Routes écartées visibles | `test_calcul::test_routes_ecartees_selon_l_engin`, « confirmée, la route apparaît écartée » |
-| EF5.1 | Quatre choix, quelques gestes | « une rue se signale en trois gestes », « une voie interdite demande à quel engin » |
+| EF1.2 | Inscription, connexion, profil | `T::test_inscription`, `T::test_connexion`, `T::test_modifier_le_profil`, « inscription, consentement, accueil » |
+| EF1.3 | Engin déclaré et modifiable | `T::test_modifier_le_profil`, `T::test_engin_du_profil` |
+| EF1.4 | Consentement explicite et information sur les données | `T::test_consentement_exige`, `T::test_retirer_son_accord`, « inscription, consentement, accueil », « retirer son accord, puis fermer son compte » |
+| EF1.5 | Compte suspendu bloqué | `T::test_compte_suspendu`, « un compte suspendu quitte l’application », scénario |
+| EF2.1 | Point saisi par lieu ou sur la carte | `test_lieux::test_recherche`, `T::test_lieux`, `T::test_rues_proches`, « préparation » |
+| EF2.2 | Urgent ou non | `T::test_creer_une_tournee`, « l’ordre suit l’urgence, y compris après un ajout » |
+| EF2.3 | Ajout ou retrait en route | `T::test_recalculer_apres_un_ecart_un_ajout_ou_un_retrait`, « l’ordre suit l’urgence, y compris après un ajout » |
+| EF2.4 | Livré ou client absent | `T::test_marquer_annuler_terminer`, « tournée complète avec un client absent », « un statut annulé redevient à livrer » |
+| EF2.5 | Tournée finie archivée | `T::test_marquer_annuler_terminer`, `test_tournees::test_tournee_archivee_figee`, « tournée complète avec un client absent » |
+| EF3.1 | Position de départ | `test_calcul::test_calcul`, `T::test_creer_une_tournee` |
+| EF3.2 | Position et heure jointes au signalement | `test_signalements::test_contenu_de_la_reponse`, `T::test_signaler_puis_reintegrer` |
+| EF3.3 | Écart au chemin transmis | « il faut plusieurs lectures lointaines de suite », « une lecture imprécise ne compte pas », `T::test_recalculer_apres_un_ecart_un_ajout_ou_un_retrait` |
+| EF4.1 | Fond de carte d'un tiers | Essai réel dans Chrome : le fond d'OpenStreetMap s'affiche, avec la mention de ses auteurs |
+| EF4.2 | Points, ordre, chemin et position tracés | « préparation », essai réel dans Chrome |
+| EF4.3 | Guidage léger, sans voix | « annonce le virage, puis l’arrivée », essai réel dans Chrome |
+| EF4.4 | Rue choisie sans quitter la navigation | `test_carte::test_rue_touchee`, `T::test_rues_proches`, « préparation » |
+| EF4.5 | Routes écartées visibles | `test_calcul::test_routes_ecartees_selon_l_engin`, `T::test_routes_ecartees_et_acces` |
+| EF5.1 | Quatre choix, quelques gestes | « préparation », `T::test_voie_interdite_a_un_engin` |
 | EF5.2 | Auteur, rue, position, heure | `test_signalements::test_contenu_de_la_reponse` |
-| EF5.3 | Seulement avec une connexion | « sans réseau, rien ne part et rien n’attend » |
+| EF5.3 | Seulement avec une connexion | « préparation » : sans réseau, le bouton « Signaler » devient « Indisponible » |
 | EF6.1 | Plusieurs livreurs différents | `test_signalements::test_scenario_complet`, `test_signalements::test_un_livreur_seul_ne_valide_rien`, scénario |
 | EF6.2 | États, interdictions et plages à jour | `test_signalements::test_voie_interdite_selon_l_engin`, `test_signalements::test_embouteillage_meme_jour_et_meme_heure` |
 | EF6.3 | Heures d'embouteillage déduites | `test_signalements::test_embouteillage_meme_jour_et_meme_heure`, `test_demonstration::test_donnees_de_demonstration` |
@@ -57,10 +60,10 @@ Pour relancer les tests : [documentation technique](documentation_technique.md#v
 | EF7.2 | Urgents, puis le plus vite atteint | `test_moteur::test_urgents_d_abord_puis_le_plus_vite_atteint` |
 | EF7.3 | Routes dégradées et interdites évitées | `test_moteur::test_routes_ecartees_contournees`, `test_carte_reelle::test_rue_evitee`, scénario |
 | EF7.4 | Embouteillage comparé au détour | `test_moteur::test_exemple_du_dossier`, `test_moteur::test_traverser_l_embouteillage_peut_etre_plus_rapide` |
-| EF7.5 | Recalcul | `test_calcul::test_recalcul`, « un écart provoque un seul recalcul » |
-| EF7.6 | Calcul sur le serveur | `test_calcul::test_calcul`, « sans réseau, le calcul attend » |
+| EF7.5 | Recalcul | `test_calcul::test_recalcul`, `T::test_recalculer_apres_un_ecart_un_ajout_ou_un_retrait`, « préparation » |
+| EF7.6 | Calcul sur le serveur | `test_calcul::test_calcul`, `T::test_carte_en_panne` |
 | EF8.1 | Tout est en base | `test_modeles::test_la_base_refuse`, sauvegarde et restauration ci-dessous. L'hébergeur n'est pas encore choisi |
-| EF8.2 | Historique du livreur | `test_tournees::test_historique`, « la liste, puis le détail d’une tournée » |
+| EF8.2 | Historique du livreur | `test_tournees::test_historique`, `T::test_historique_et_resume`, « suivi » |
 | EF8.3 | Le passé affine les calculs | `test_signalements::test_scenario_complet`, `test_administration::test_statistiques` (durée d'arrêt conseillée) |
 | EF9.1 | Seuils réglables | `test_administration::test_changer_un_seuil_change_la_validation` |
 | EF9.2 | Suspension | `test_administration::test_suspendre_puis_reactiver`, scénario |
@@ -69,7 +72,7 @@ Pour relancer les tests : [documentation technique](documentation_technique.md#v
 
 ## Application Flutter (`/v1`)
 
-Livra a son propre dépôt. Ses adresses passent par le même moteur et la même validation, déjà couverts ci-dessus ; ces tests vérifient ce qui lui est propre. T désigne `test_v1_livreur`, A `test_v1_administration` ; les phrases entre guillemets sont les tests de Livra, dans son dépôt (95 tests, tous réussis le 30 décembre 2026).
+Livra a son propre dépôt. Ses adresses passent par le même moteur et la même validation, déjà couverts ci-dessus ; ces tests vérifient ce qui lui est propre. Les 95 tests de son dépôt ont tous réussi le 30 décembre 2026.
 
 | Sujet | Preuve |
 |---|---|
@@ -107,8 +110,8 @@ Livra a son propre dépôt. Ses adresses passent par le même moteur et la même
 | RG5 | Aucun signalement effacé | `test_modeles::test_un_signalement_ne_se_supprime_pas`, `test_chargement::test_recharger_garde_ce_que_les_livreurs_ont_dit`. Encore refusé dans une base restaurée |
 | RG6 | Embouteillage : pénalité, pas exclusion | `test_moteur::test_exemple_du_dossier`, `test_moteur::test_embouteillage_sans_detour` |
 | RG7 | Interdiction selon l'engin | `test_calcul::test_routes_ecartees_selon_l_engin`, `test_signalements::test_voie_interdite_selon_l_engin` |
-| RG8 | Recalcul | « un écart provoque un seul recalcul », « ajouter ou retirer en route recalcule au retour » |
-| RG9 | Hors connexion | « en mode avion, tout arrive au serveur plus tard », « une réponse perdue ne crée pas de doublon », et l'étape 17 dans l'émulateur Android en mode avion |
+| RG8 | Recalcul | `T::test_recalculer_apres_un_ecart_un_ajout_ou_un_retrait`, « il faut plusieurs lectures lointaines de suite » |
+| RG9 | Hors connexion | « sans réseau, les statuts attendent puis partent », « le serveur en panne ne perd aucun statut », « rouverte sans réseau, l’application garde la tournée », et l'essai réel dans Chrome, réseau coupé |
 | RG10 | Trois statuts | `test_modeles::test_la_base_refuse_une_valeur_inconnue`, `test_tournees::test_corriger_un_marquage` |
 | RG11 | Suspension décidée par le groupe | `test_administration::test_suspendre_puis_reactiver`, `test_administration::test_suspension_refusee` |
 
@@ -134,9 +137,6 @@ Pendant ces calculs, les autres demandes répondent toujours en moins de 0,4 s.
 | Administration avec un jeton de livreur | 401 partout (`test_administration::test_les_deux_sortes_de_comptes_sont_separees`) |
 | Journal du serveur après 2 000 demandes | Ni mot de passe, ni jeton, ni position, ni email |
 | Journal du serveur après une erreur de la base | Il écrivait les valeurs : corrigé (`test_socle::test_une_erreur_de_la_base_ne_montre_pas_les_valeurs`) |
-| Journal de l'application publiée | Ni adresse de carte, ni email, ni lieu, dans Chrome comme dans l'émulateur Android |
-| Serveur au certificat inconnu | L'application publiée refuse de s'y connecter |
-| Mise à jour signée avec une autre clé | Android la refuse |
 | Historique de Git | Aucun secret |
 | Suspensions et réactivations | L'auteur, l'heure et le motif sont gardés (`test_administration::test_chaque_decision_garde_son_auteur`) |
 | Failles connues des paquets | Aucune, en Python (`pip-audit`) comme en JavaScript (`pnpm audit`) |
@@ -158,9 +158,10 @@ Pendant ces calculs, les autres demandes répondent toujours en moins de 0,4 s.
 | Quoi | Pourquoi |
 |---|---|
 | Livra avec le vrai Valhalla et les rues de Lomé | L'essai du 30 décembre utilisait une petite ville inventée |
-| Livra sur Android | Essayée seulement dans Chrome |
+| Livra sur Android | Essayée seulement dans Chrome. À vérifier surtout : la position, le mode avion et l'écran qui reste allumé |
+| La sécurité de Livra publiée | Son journal, son refus d'un certificat inconnu et sa signature. Elle ne refuse pas encore une adresse de serveur sans `https` |
 | Une vraie tournée dans Lomé, à moto et en voiture | Il faut un téléphone Android. À vérifier surtout : la précision du GPS, la lecture au soleil, la batterie et les données mobiles consommées |
-| L'application publiée avec un vrai serveur | Il n'y a pas encore d'hébergement en `https`. La version 1.0.0 a été essayée dans l'émulateur avec une copie identique, sauf l'adresse de l'API : calcul, navigation, marquage en mode avion, fermeture forcée, envoi au retour du réseau |
+| L'application publiée avec un vrai serveur | Il n'y a pas encore d'hébergement en `https`, et Livra n'a pas encore été construite pour être publiée |
 | Les temps de trajet et la durée d'un arrêt | Valeurs de départ, à comparer avec de vraies tournées. La page d'administration calcule l'écart |
 | L'avis de vrais livreurs | Aucun ne l'a encore essayée |
 | Le serveur chez un hébergeur | Il n'est pas encore choisi : vitesse, sauvegarde quotidienne et envoi des emails sont à revoir |
