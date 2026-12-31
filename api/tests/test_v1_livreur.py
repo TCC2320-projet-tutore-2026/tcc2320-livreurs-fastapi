@@ -445,6 +445,25 @@ def test_creer_une_tournee(livra: Livra) -> None:
     assert livra.appeler("GET", f"/tournees/{recue['id']}").json() == recue
 
 
+def test_decrire_un_colis(session: Session, livra: Livra) -> None:
+    decrit = colis("A", 1) | {"description": "  Carton bleu, portail vert  "}
+    recue = livra.creer(decrit, colis("B", 2)).json()
+    assert [a["description"] for a in recue["arrets"]] == ["Carton bleu, portail vert", ""]
+
+    # Deux colis pour le même endroit se distinguent par leur description ; la même
+    # demande renvoyée n'en ajoute toujours qu'un.
+    for description, nombre in (("Sac", 3), ("Sac", 3), ("Enveloppe", 4)):
+        ajout = colis("C", 3) | {"description": description}
+        reponse = livra.recalculer(recue["id"], "ajout", colis_ajoute=ajout)
+        assert len(reponse.json()["arrets"]) == nombre
+
+
+@pytest.mark.parametrize("description", ["x" * 201, "deux\nlignes", None])
+def test_description_refusee(livra: Livra, description: str | None) -> None:
+    reponse = livra.creer(colis("A", 1) | {"description": description})
+    assert reponse.status_code == 422
+
+
 def test_l_ancienne_application_lit_la_meme_tournee(livra: Livra) -> None:
     livra.creer(colis("A", 1, 4), colis("B", 2, 3))
     acces = {"Authorization": f"Bearer {livra.acces}"}
@@ -714,7 +733,7 @@ def test_historique_et_resume(session: Session, livra: Livra) -> None:
 
 
 def test_tournee_dont_les_lieux_sont_effaces(session: Session, livra: Livra) -> None:
-    tournee = livra.creer(colis("A", 1)).json()
+    tournee = livra.creer(colis("A", 1) | {"description": "Carton"}).json()
     livra.marquer(tournee["id"], tournee["arrets"][0]["id"], "livre")
     livra.appeler("POST", f"/tournees/{tournee['id']}/terminer")
     enregistree = session.scalars(select(Tournee)).one()
@@ -726,7 +745,7 @@ def test_tournee_dont_les_lieux_sont_effaces(session: Session, livra: Livra) -> 
     session.expire_all()
     recue = livra.appeler("GET", f"/tournees/{tournee['id']}").json()
     assert noms(recue) == ["Lieu effacé"]
-    assert recue["arrets"][0]["quartier"] == ""
+    assert recue["arrets"][0]["quartier"] == recue["arrets"][0]["description"] == ""
     assert recue["geometrie"]["coordinates"] == []
 
 

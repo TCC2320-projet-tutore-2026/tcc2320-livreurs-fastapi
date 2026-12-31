@@ -226,6 +226,18 @@ REFUS: dict[str, tuple[str, Creation]] = {
             point(b, libelle_repere=None, latitude=None, longitude=None, quartier="Bè")
         ],
     ),
+    "description gardée après l'effacement du lieu": (
+        "ck_point_livraison_lieu",
+        lambda b: [
+            point(
+                b,
+                libelle_repere=None,
+                latitude=None,
+                longitude=None,
+                description="Carton",
+            )
+        ],
+    ),
     "urgence hors de l'échelle": (
         "ck_point_livraison_urgence",
         lambda b: [point(b, priorite=PrioriteColis.URGENT, urgence=6)],

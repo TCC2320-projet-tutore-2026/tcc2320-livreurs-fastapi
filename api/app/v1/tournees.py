@@ -23,7 +23,7 @@ from app.erreurs import ErreurApi, reponses_erreur
 from app.geographie import Position, refuser_hors_de_lome
 from app.modeles import Livreur, PointLivraison, Route, Signalement, Tournee
 from app.moteur import Arret, Resultat, calculer, lire_terrain
-from app.schemas import Texte
+from app.schemas import Texte, TexteFacultatif
 from app.securite import LivreurConnecte, LivreurLocalise
 from app.tournees import (
     POINTS_A_LIVRER_MAX,
@@ -61,6 +61,7 @@ StatutArret = Literal["a_livrer", "livre", "client_absent"]
 class Colis(Point):
     libelle: Annotated[Texte, Field(max_length=200)]
     quartier: Annotated[str, Field(max_length=100)] = ""
+    description: Annotated[TexteFacultatif, Field(max_length=200)] = ""
     urgence: Annotated[int, Field(ge=1, le=5)]
 
 
@@ -94,6 +95,7 @@ class ArretPrevu(SchemaV1):
     rang: int
     libelle: str
     quartier: str
+    description: str = Field(description="Ce que le livreur a noté du colis, ou vide")
     lat: float
     lng: float
     urgence: int
@@ -202,6 +204,7 @@ def _arret(rang: int, point: PointLivraison) -> ArretPrevu:
         # Après douze mois, l'application doit encore pouvoir lire la tournée.
         libelle=point.libelle_repere or LIEU_EFFACE,
         quartier=point.quartier or "",
+        description=point.description or "",
         lat=point.latitude or 0,
         lng=point.longitude or 0,
         urgence=point.urgence,
@@ -302,6 +305,7 @@ def _nouveau_point(colis: Colis, instant: datetime) -> PointLivraison:
         id=uuid.uuid4(),
         libelle_repere=colis.libelle,
         quartier=colis.quartier.strip() or None,
+        description=colis.description or None,
         latitude=colis.lat,
         longitude=colis.lng,
         priorite=priorite_de(colis.urgence),
@@ -454,9 +458,12 @@ def _colis_a_ajouter(tournee: Tournee, colis: Colis | None) -> PointLivraison | 
     depuis = max(
         maintenant - DELAI_REPETITION, tournee.date_creation + timedelta(milliseconds=1)
     )
-    voulu = (colis.libelle, colis.lat, colis.lng, colis.urgence)
+    voulu = (
+        colis.libelle, colis.description, colis.lat, colis.lng, colis.urgence
+    )
     if any(
-        (p.libelle_repere, p.latitude, p.longitude, p.urgence) == voulu
+        (p.libelle_repere, p.description or "", p.latitude, p.longitude, p.urgence)
+        == voulu
         for p in tournee.points
         if p.ajoute_le > depuis
     ):

@@ -257,6 +257,8 @@ class PointLivraison(Base):
     latitude: Mapped[float | None]
     longitude: Mapped[float | None]
     quartier: Mapped[str | None] = mapped_column(String(100))
+    # De quoi reconnaître le colis ; s'efface avec le lieu.
+    description: Mapped[str | None] = mapped_column(String(200))
     priorite: Mapped[PrioriteColis] = mapped_column(
         _choix(PrioriteColis, "priorite"), default=PrioriteColis.NON_URGENT
     )
@@ -280,7 +282,8 @@ class PointLivraison(Base):
         _position_valide(),
         CheckConstraint(
             "num_nulls(libelle_repere, latitude, longitude) IN (0, 3)"
-            " AND (libelle_repere IS NOT NULL OR quartier IS NULL)",
+            " AND (libelle_repere IS NOT NULL"
+            " OR num_nonnulls(quartier, description) = 0)",
             name="lieu",
         ),
         CheckConstraint("urgence BETWEEN 1 AND 5", name="urgence"),
