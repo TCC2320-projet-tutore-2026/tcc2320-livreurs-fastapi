@@ -22,7 +22,7 @@ Le groupe TCC2320, qui a créé l'application. L'adresse où écrire n'est pas e
 | Date d'inscription | Compter les nouveaux comptes | Sans limite, sans nom après la fermeture du compte |
 | Accord à la géolocalisation, sa date et la version du texte accepté | Prouver l'accord | Sans limite |
 | Suspensions et réactivations : motif, date, nom de l'administrateur | Les expliquer au livreur, savoir qui a décidé | Motif : jusqu'à la fermeture du compte. Le reste : sans limite |
-| Tournées : lieux de livraison, leur quartier, et chemin calculé depuis la position du livreur | Guider, montrer l'historique | 12 mois après la fin de la tournée, ou jusqu'à la fermeture du compte |
+| Tournées : lieux de livraison, leur quartier, description des colis si le livreur en écrit une, et chemin calculé depuis la position du livreur | Guider, montrer l'historique | 12 mois après la fin de la tournée, ou jusqu'à la fermeture du compte |
 | Tournées : dates, nombre de colis, kilomètres | Montrer l'historique, établir les statistiques | Sans limite, sans nom après la fermeture du compte |
 | Signalements : rue, position du livreur, heure | Connaître l'état des routes | Sans limite : rien ne s'efface (RG5) |
 | Session, sous forme d'empreinte | Rester connecté | 30 jours après le dernier usage, jeton de renouvellement compris ; 12 heures pour un administrateur |
@@ -53,7 +53,7 @@ L'application ne demande rien sur eux. Un livreur pourrait écrire un nom dans l
 |---|---|
 | Les administrateurs, membres de notre groupe | Sur la page d'administration : le nom, l'email et les signalements des comptes contredits ou suspendus, et des statistiques sans nom. Dans celle de Livra : le nom et le téléphone de tous les livreurs |
 | Les autres livreurs | Rien sur la personne. Ils voient seulement les routes écartées |
-| OpenStreetMap, hors du Togo | L'adresse Internet du téléphone et la zone de carte affichée |
+| OpenFreeMap, qui fournit le fond de carte, hors du Togo | L'adresse Internet du téléphone et la zone de carte affichée |
 | Google (Gmail), hors du Togo | L'email du livreur et le message qui contient son code |
 | Le futur hébergeur, sans doute hors du Togo | Tout ce qui est sur le serveur |
 
@@ -80,7 +80,7 @@ SELECT nom, email, telephone, date_inscription, engin, statut_compte, motif_susp
        consentement_gps, date_consentement, version_consentement
   FROM livreur WHERE lower(email) = lower(:'email');
 SELECT t.date_creation, t.date_fin, t.engin, t.distance_parcourue_km,
-       p.libelle_repere, p.quartier, p.latitude, p.longitude, p.statut
+       p.libelle_repere, p.quartier, p.description, p.latitude, p.longitude, p.statut
   FROM tournee t JOIN livreur l ON l.id = t.livreur_id
   LEFT JOIN point_livraison p ON p.tournee_id = t.id
   WHERE lower(l.email) = lower(:'email') ORDER BY t.date_creation, p.rang_passage;
@@ -111,7 +111,7 @@ Les contrôles faits sont dans le [rapport de tests](verification.md#sécurité)
 | 16 | Garder le strict nécessaire, pas plus longtemps que nécessaire | **Partiel** : les lieux et les trajets s'effacent, mais un compte qui ne sert plus reste ouvert (voir plus bas) |
 | 18 et 35 | Informer avant de recueillir les données | Fait, sauf l'adresse du responsable, **à ajouter** avant la publication |
 | 20 | Un contrat écrit avec l'hébergeur | **À faire** au choix de l'hébergeur |
-| 28 à 30 | Un transfert hors du Togo demande un pays qui protège assez les données et l'information préalable de l'IPDCP, qui rend un avis ; sinon, son autorisation | **À faire**, pour l'hébergeur, Google et OpenStreetMap |
+| 28 à 30 | Un transfert hors du Togo demande un pays qui protège assez les données et l'information préalable de l'IPDCP, qui rend un avis ; sinon, son autorisation | **À faire**, pour l'hébergeur, Google et OpenFreeMap |
 | 39 à 48 | Accès, rectification, opposition, effacement | Fait dans l'application ou sur demande |
 | 51 | Un engagement écrit de chaque personne qui accède aux données | **À faire** : à signer par les administrateurs |
 | 52 | Protéger les données, les sauvegarder, savoir qui y a accédé | **Partiel** : la base note qui suspend ou réactive un compte, pas qui le consulte. La sauvegarde quotidienne attend l'hébergement |

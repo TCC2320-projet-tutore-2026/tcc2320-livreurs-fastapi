@@ -24,7 +24,7 @@ flowchart LR
     A <--> B[("PostgreSQL")]
     A --> V["Valhalla<br>temps et chemins"]
     A --> G["Gmail<br>codes par email"]
-    M --> O["OpenStreetMap<br>fond de carte"]
+    M --> O["OpenFreeMap<br>fond de carte"]
 ```
 
 - L'application et la page web ne parlent qu'à l'API, jamais à la base.
@@ -124,7 +124,9 @@ flutter run --dart-define=API_URL=http://10.0.2.2:8000
 flutter run -d chrome -t lib/main_admin.dart --web-port 5173 --dart-define=API_URL=http://localhost:8000
 ```
 
-Garder ces ports, l'API refuse les autres. Sans `API_URL`, Livra tourne avec ses propres données fictives. Le livreur se connecte avec un **numéro de téléphone**. L'administrateur est celui de l'étape 4. Le fond de carte vient d'OpenStreetMap, sans réglage.
+Garder ces ports, l'API refuse les autres. Sans `API_URL`, Livra tourne avec ses propres données fictives. Le livreur se connecte avec un **numéro de téléphone**. L'administrateur est celui de l'étape 4. Le fond de carte vient d'OpenFreeMap, sans compte ni réglage.
+
+Pour lancer `flutter test`, le dossier de Livra doit avoir un chemin court, comme `C:\livra` : au-delà de 130 caractères environ, Windows empêche le paquet de la carte de préparer sa bibliothèque. Chrome n'est pas concerné.
 
 ### Étape 6. La page d'administration
 
@@ -224,6 +226,7 @@ erDiagram
         uuid tournee_id FK
         text libelle_repere "vide une fois effacé"
         text quartier "vide une fois effacé"
+        text description "facultative, vide une fois effacée"
         float latitude "vide une fois effacée"
         float longitude "vide une fois effacée"
         text priorite "URGENT, NON_URGENT"
@@ -330,7 +333,7 @@ La base refuse elle-même, sans compter sur le code :
 - un compte fermé qui garderait un nom, un email, un téléphone ou un mot de passe ;
 - un lieu de livraison à moitié effacé.
 
-**Les anciens lieux s'effacent seuls** (`app/conservation.py`), au démarrage de l'API puis une fois par jour : ceux des tournées terminées depuis plus de 12 mois. Fermer un compte efface aussitôt les siens. Le nom du lieu, son quartier, sa position et le tracé disparaissent ; dates, colis et kilomètres restent.
+**Les anciens lieux s'effacent seuls** (`app/conservation.py`), au démarrage de l'API puis une fois par jour : ceux des tournées terminées depuis plus de 12 mois. Fermer un compte efface aussitôt les siens. Le nom du lieu, son quartier, sa position, la description du colis et le tracé disparaissent ; dates, colis et kilomètres restent.
 
 ## 5. API
 
@@ -432,7 +435,7 @@ Ces adresses suivent le format attendu par Livra, différent du reste :
 | `GET /v1/lieux` | Cherche un lieu, ou ceux autour d'un point |
 | `GET /v1/rues/proches`, `GET /v1/rues/{id}` | Les rues autour du livreur, leur état et leurs signalements |
 | `POST /v1/signalements` | Envoie un signalement et rend le décompte |
-| `POST /v1/tournees` | Crée et calcule une tournée d'un seul coup |
+| `POST /v1/tournees` | Crée et calcule une tournée d'un seul coup. Chaque colis peut avoir une `description` de 200 caractères |
 | `GET /v1/tournees`, `/en-cours`, `/{id}` | Historique, tournée en cours, détail |
 | `POST /v1/tournees/{id}/recalcul` | Recalcule, avec un colis en plus ou en moins si besoin |
 | `PATCH /v1/tournees/{id}/arrets/{id}` | Marque un colis, ou annule le marquage |
@@ -526,7 +529,7 @@ Ce qui suit décrit Livra. Son code et ses réglages sont expliqués dans le REA
 - **Sans réseau** : la tournée reste utilisable. Les marquages s'écrivent d'abord dans le téléphone, puis partent au retour du réseau. Ni calcul, ni signalement, ni fin de tournée hors connexion.
 - **Kilomètres** : additionnés par le téléphone, qui n'envoie que le total à la fin.
 - **Dans le téléphone** : les jetons, le profil et la tournée en cours, chiffrés.
-- **Fond de carte** : celui d'OpenStreetMap. Les zones déjà vues restent un temps dans le téléphone. Ses règles interdisent de télécharger la carte à l'avance.
+- **Fond de carte** : les données d'OpenStreetMap, fournies par OpenFreeMap, gratuit et sans clé. Le téléphone les dessine avec notre propre style, `lib/carte/style_carte.dart`, qui a une palette de jour et une de nuit. Les zones déjà vues restent un temps dans le téléphone ; aucune n'est téléchargée à l'avance. La démonstration et les tests montrent un plan simplifié, sans réseau.
 
 **Avant de publier Livra**, il reste à faire dans son dépôt :
 

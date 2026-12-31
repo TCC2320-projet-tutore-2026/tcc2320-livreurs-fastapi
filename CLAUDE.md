@@ -100,6 +100,7 @@ Points que les documents laissent ouverts ou contradictoires.
 - **Envoi des emails : Gmail**, avec un compte dédié au projet, par `smtp.gmail.com` et un mot de passe d'application rangé dans `api/.env`. Tous les envois passent par `app/courriels.py`, en tâche de fond (`BackgroundTasks`) ; les tests remplacent Gmail et lisent les emails dans la fixture `boite_mail` (l'offre gratuite de Render bloque le SMTP, à revoir au déploiement).
 - **API de Livra (`app/v1/`)** : son format vient de son client (`depot_http.dart`, `lib/admin/donnees/depot.dart` dans son dépôt), qui fait foi. Ne pas le changer d'un seul côté. Elle n'a ni moteur ni règle à elle : tout passe par `moteur.py`, `validation.py` et `app/tournees.py`.
 - **Compte par téléphone** : un livreur a un email (première application) ou un téléphone au format `+228...` (Livra), jamais aucun des deux. Dans Livra, l'email est facultatif et ne sert qu'au « mot de passe oublié » ; la réponse est la même que le numéro existe, ait un email ou non.
+- **Description d'un colis** (`description`, facultative, 200 caractères) : demandée par l'utilisateur, absente du cahier des charges. Elle sert à reconnaître le colis, sans nom ni numéro de client, et s'efface avec le lieu.
 - **Urgence de 1 à 5** : étend RG2 sans la contredire. Le moteur finit un niveau avant le suivant ; `URGENT` vaut 4 et 5, `NON_URGENT` 1 à 3, et la base refuse un désaccord entre `priorite` et `urgence`.
 - **Pénalité en minutes** : s'ajoute après `facteurPenalite` ; 0 au départ, donc l'exemple du dossier reste vrai.
 - **Tranche horaire** : 30, 60 ou 120 minutes. La changer ne réécrit pas les plages déjà validées.
@@ -158,7 +159,7 @@ Chaque classe donne une table, sauf `MoteurOptimisation`, qui ne conserve rien. 
 - `Livreur` : numero, nom, email, telephone, motDePasseHache, engin, statutCompte, motifSuspension, consentementGPS, dateConsentement, versionConsentement, dateInscription, dateFermeture
 - `Administrateur` : nom, email, motDePasseHache
 - `Tournee` (livreur) : dateCreation, dateFin, statut, engin, distanceParcourueKm
-- `PointLivraison` (tournée) : libelleRepere, quartier, latitude, longitude, priorite, urgence, distanceKm, rangPassage, acces, statut, ajouteLe
+- `PointLivraison` (tournée) : libelleRepere, quartier, description, latitude, longitude, priorite, urgence, distanceKm, rangPassage, acces, statut, ajouteLe
 - `DecisionCompte` (livreur, administrateur) : nomAdministrateur, type, motif, priseLe
 - `Itineraire` (tournée, 0 ou 1) : calculeLe, traceGeoJson, distanceKm, dureeMin, calculS
 - `Route` : identifiantExterne, nomVoie, traceGeoJson, etat, interditeMoto, interditeVoiture
@@ -171,7 +172,7 @@ Chaque classe donne une table, sauf `MoteurOptimisation`, qui ne conserve rien. 
 - `EchecConnexion` : emailHache, horodatage
 - `LieuRepere` : identifiantExterne, nom, nomRecherche (minuscules, sans accents), categorie, latitude, longitude
 
-`CodeOtp`, `SessionLivreur`, `SessionAdministrateur`, `EchecConnexion`, `LieuRepere`, `DecisionCompte`, `Livreur.dateFermeture`, `PointLivraison.ajouteLe` (ordre de saisie, avant tout calcul), `PointLivraison.acces` (constaté par le dernier calcul) et `Signalement.valideLe` (reste rempli après `LEVE`) ont été ajoutés pendant la réalisation ; le cahier des charges n'en parle pas. Un compte fermé garde sa ligne, avec nom, email, téléphone et mot de passe vidés. Les champs propres à Livra viennent de la migration `9c41d7e05b2a`.
+`CodeOtp`, `SessionLivreur`, `SessionAdministrateur`, `EchecConnexion`, `LieuRepere`, `DecisionCompte`, `Livreur.dateFermeture`, `PointLivraison.ajouteLe` (ordre de saisie, avant tout calcul), `PointLivraison.acces` (constaté par le dernier calcul) et `Signalement.valideLe` (reste rempli après `LEVE`) ont été ajoutés pendant la réalisation ; le cahier des charges n'en parle pas. Un compte fermé garde sa ligne, avec nom, email, téléphone et mot de passe vidés. Les champs propres à Livra viennent des migrations `9c41d7e05b2a` et `4e2b8f6a91d3` (`description`).
 
 | Type | Valeurs |
 |---|---|
@@ -273,7 +274,7 @@ Celui de `web/`, choisi par l'utilisateur. Livra a le sien, décrit par ses jeto
 - **Web, organisation** : `src/api.ts` est le seul contact avec l'API (types, jeton gardé dans l'onglet), `src/outils.ts` les hooks (`useDonnees`, `useEnvoi`), `src/composants.tsx` les pièces communes, puis un fichier par rubrique. Pas de routeur ni de bibliothèque de graphiques. Les tests remplacent l'API par `src/tests/faux-serveur.ts`.
 - **Livra, organisation** : son README décrit son code. `lib/donnees/depot_http.dart` et `lib/admin/donnees/depot.dart` parlent à l'API, `lib/donnees/faux/` remplace le serveur dans la démonstration et les tests. Après un changement d'écran voulu : `flutter test --update-goldens test/captures`, regarder les images, puis refaire celles de `docs/captures/`.
 - **Livra, règles à garder** : aucune position lue avant l'accord ni en arrière-plan ; la position envoyée avec un signalement est celle du livreur, pas celle du doigt ; un marquage s'écrit d'abord dans le téléphone, puis part dans l'ordre ; un signalement n'est jamais mis en attente ; une position imprécise ne prouve pas un écart.
-- **Livra, fond de carte** : `tile.openstreetmap.org` par défaut. Ses règles interdisent de télécharger la carte à l'avance ou de proposer une carte hors connexion. La mention « © OpenStreetMap » doit rester visible.
+- **Livra, fond de carte** : OpenFreeMap (sans clé), dessiné par `flutter_map_maplibre` avec notre style, `lib/carte/style_carte.dart`, à la façon de Google Maps comme l'utilisateur l'a demandé. Ne pas télécharger la carte à l'avance. La mention des auteurs (`mentionCarte`) doit rester visible. Démonstration et tests : `FondPlan`, sans réseau. `flutter test` échoue si le chemin du dossier dépasse 130 caractères environ, ce qui est le cas sur le PC de l'utilisateur : tester sur une copie dans un dossier court.
 - **Livra, avant publication** : l'identifiant Android est encore `com.example...`, la signature est celle d'essai, une adresse d'API sans `https` n'est pas refusée et le cache de carte peut atteindre 1 Go. La clé de signature faite pour la première application et son `key.properties` sont hors du dépôt, sur le PC de l'utilisateur : ne jamais afficher ni commiter leur contenu.
 - **Numéro de version** : le même dans `api/main.py`, `web/package.json` et `pubspec.yaml` de Livra.
 - Tests obligatoires pour le moteur d'optimisation et la validation des signalements.

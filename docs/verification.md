@@ -6,13 +6,13 @@
 |---|---|
 | Exigences du cahier des charges | 38 sur 38 ont une preuve. EF8.1 et EF9.4 attendent l'hébergement pour être complètes |
 | Règles de gestion | 11 sur 11 |
-| Tests automatiques | 546 : 433 pour l'API, 95 pour Livra, 18 pour la page web. Tous réussis, à des dates différentes (voir ci-dessous) |
+| Tests automatiques | 554 : 438 pour l'API, 98 pour Livra, 18 pour la page web. Tous réussis, à des dates différentes (voir ci-dessous) |
 | Bugs trouvés pendant la validation | 3, tous corrigés |
-| Pas encore vérifié | Livra sur Android, avec les vraies rues de Lomé, dans la rue, et publiée avec un vrai serveur en `https` |
+| Pas encore vérifié | Livra sur Android, dans la rue, et publiée avec un vrai serveur en `https` |
 
 Fait le 26 décembre 2026, sur un PC Windows 11 avec PostgreSQL 18, Valhalla 3.9.3 et la carte OpenStreetMap du Togo.
 
-**Mis à jour le 31 décembre 2026**, avec Livra comme application du livreur. 427 tests de l'API sur 433 ont été relancés et réussis. N'ont pas été relancés : les 6 qui demandent le vrai Valhalla, et ceux de `web/`, dont seule une limite de réglage a changé depuis.
+**Mis à jour le 31 décembre 2026**, avec Livra comme application du livreur. Les 438 tests de l'API ont été relancés et réussis, y compris les 6 qui demandent le vrai Valhalla. N'ont pas été relancés : ceux de `web/`, dont seule une limite de réglage a changé depuis.
 
 ## Comment nous avons testé
 
@@ -44,7 +44,7 @@ Pour relancer les tests : [documentation technique](documentation_technique.md#v
 | EF3.1 | Position de départ | `test_calcul::test_calcul`, `T::test_creer_une_tournee` |
 | EF3.2 | Position et heure jointes au signalement | `test_signalements::test_contenu_de_la_reponse`, `T::test_signaler_puis_reintegrer` |
 | EF3.3 | Écart au chemin transmis | « il faut plusieurs lectures lointaines de suite », « une lecture imprécise ne compte pas », `T::test_recalculer_apres_un_ecart_un_ajout_ou_un_retrait` |
-| EF4.1 | Fond de carte d'un tiers | Essai réel dans Chrome : le fond d'OpenStreetMap s'affiche, avec la mention de ses auteurs |
+| EF4.1 | Fond de carte d'un tiers | Essai réel dans Chrome : la carte d'OpenFreeMap s'affiche en clair et en sombre, avec la mention de ses auteurs |
 | EF4.2 | Points, ordre, chemin et position tracés | « préparation », essai réel dans Chrome |
 | EF4.3 | Guidage léger, sans voix | « annonce le virage, puis l’arrivée », essai réel dans Chrome |
 | EF4.4 | Rue choisie sans quitter la navigation | `test_carte::test_rue_touchee`, `T::test_rues_proches`, « préparation » |
@@ -72,7 +72,7 @@ Pour relancer les tests : [documentation technique](documentation_technique.md#v
 
 ## Application Flutter (`/v1`)
 
-Livra a son propre dépôt. Ses adresses passent par le même moteur et la même validation, déjà couverts ci-dessus ; ces tests vérifient ce qui lui est propre. Les 95 tests de son dépôt ont tous réussi le 30 décembre 2026.
+Livra a son propre dépôt. Ses adresses passent par le même moteur et la même validation, déjà couverts ci-dessus ; ces tests vérifient ce qui lui est propre. Les 98 tests de son dépôt ont tous réussi le 31 décembre 2026.
 
 | Sujet | Preuve |
 |---|---|
@@ -83,6 +83,7 @@ Livra a son propre dépôt. Ses adresses passent par le même moteur et la même
 | Fermeture du compte | `T::test_fermer_son_compte`, `T::test_fermer_le_compte_efface_le_telephone` |
 | Compte suspendu : seul le motif est lisible (EF1.5) | `T::test_compte_suspendu` |
 | Urgence de 1 à 5 (EF2.2, RG2) | `T::test_creer_une_tournee`, `test_moteur`, `test_modeles::test_la_base_refuse` |
+| Description d'un colis, facultative | `T::test_decrire_un_colis`, `T::test_description_refusee`, `T::test_tournee_dont_les_lieux_sont_effaces`, « la description d’un colis le suit jusqu’à l’arrivée » |
 | Recalcul, ajout, retrait (EF2.3, RG8) | `T::test_recalculer_apres_un_ecart_un_ajout_ou_un_retrait`, `T::test_marquage_pendant_un_recalcul` |
 | Marquer, annuler, terminer (EF2.4, EF2.5) | `T::test_marquer_annuler_terminer` |
 | Kilomètres mesurés et heure de fin (EF8.2) | `T::test_terminer_avec_ses_mesures`, « un trajet s’additionne » |
@@ -97,7 +98,9 @@ Livra a son propre dépôt. Ses adresses passent par le même moteur et la même
 | Réglages (EF9.1, EF9.3) | `A::test_reglages`, `A::test_reglage_refuse`, `A::test_facteur_et_duree_d_arret` |
 | Statistiques et signalements (EF9.4) | `A::test_statistiques`, `A::test_signalements_groupes` |
 
-**Essai réel** : le code de Livra qui parle au serveur a été lancé contre cette API et une vraie base, du compte jusqu'à la suspension, avec le mot de passe oublié, l'accord retiré et la fermeture du compte. L'envoi par Gmail était remplacé par un fichier. Valhalla y était remplacé par un faux et la ville était inventée. Dans Chrome, sur les vrais écrans : inscription, accord, fiche d'une rue, recherche de « deckon », calcul d'une tournée, tableau de bord et réglages de l'équipe. Réseau coupé pendant la navigation : le colis marqué « livré » est parti seul au retour, puis la tournée s'est archivée. Mot de passe oublié, accord retiré et compte fermé, de bout en bout, sur le fond de carte d'OpenStreetMap.
+**Essai réel** : le code de Livra qui parle au serveur a été lancé contre cette API et une vraie base, du compte jusqu'à la suspension, avec le mot de passe oublié, l'accord retiré et la fermeture du compte. L'envoi par Gmail était remplacé par un fichier. Valhalla y était remplacé par un faux et la ville était inventée. Dans Chrome, sur les vrais écrans : inscription, accord, fiche d'une rue, recherche de « deckon », calcul d'une tournée, tableau de bord et réglages de l'équipe. Réseau coupé pendant la navigation : le colis marqué « livré » est parti seul au retour, puis la tournée s'est archivée. Mot de passe oublié, accord retiré et compte fermé, de bout en bout.
+
+**Essai avec les vraies rues**, le 31 décembre 2026, dans Chrome : deux colis placés sur la carte à Sagbado, dont un décrit, calcul par le vrai Valhalla, départ et arrivée au premier colis, en clair et en sombre.
 
 ## Règles de gestion
 

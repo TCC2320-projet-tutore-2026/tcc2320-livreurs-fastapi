@@ -41,14 +41,16 @@ Sans votre position, Livra ne peut ni calculer une tournée, ni vous guider, ni 
 1. Depuis l'accueil, touchez **Commencer une tournée**.
 2. Touchez **Lieu repère** et cherchez un lieu connu : marché, carrefour, école, pharmacie. Une faute ne gêne pas : « deckon » trouve « Dékon ».
 3. Le lieu n'est pas dans la liste ? Touchez **Sur la carte**, puis déplacez la carte pour mettre l'épingle au bon endroit.
-4. Choisissez l'urgence, de **1** (peut attendre) à **5** (au plus vite), et ajoutez le colis. Recommencez pour chaque colis, 40 au plus.
-5. Touchez **Calculer la tournée**.
+4. Choisissez l'urgence, de **1** (peut attendre) à **5** (au plus vite).
+5. Si vous voulez, décrivez le colis : « carton bleu, portail vert ». Vous relirez ce texte en arrivant.
+6. Ajoutez le colis. Recommencez pour chaque colis, 40 au plus.
+7. Touchez **Calculer la tournée**.
 
 Les colis sont maintenant numérotés, les plus urgents en premier. Vous voyez aussi la distance, la durée et les routes évitées.
 
-**Changer un colis avant le calcul.** Touchez sa jauge pour changer l'urgence, ou la croix pour le retirer.
+**Changer un colis avant le calcul.** Touchez son nom pour le décrire, sa jauge pour changer l'urgence, ou la croix pour le retirer.
 
-**Pour nommer un colis, un lieu suffit.** N'écrivez ni le nom ni le numéro d'un client.
+**Dans la description, n'écrivez ni le nom ni le numéro d'un client.** Elle s'efface avec le lieu, après 12 mois.
 
 ## 3. Prendre la route
 

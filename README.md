@@ -62,7 +62,7 @@ flowchart LR
     A <--> B[("Base de données")]
     A --> V["Valhalla<br>temps et chemins"]
     A --> G["Gmail<br>codes par email"]
-    M --> O["OpenStreetMap<br>fond de carte"]
+    M --> O["OpenFreeMap<br>fond de carte"]
 ```
 
 ### Le calcul d'une tournée
@@ -186,9 +186,9 @@ Ceux de l'API demandent une base vide, à créer une seule fois :
 
 | Dossier | Commandes | Tests |
 |---|---|---|
-| `api/` | `pytest` (environnement activé) | 433 |
+| `api/` | `pytest` (environnement activé) | 438 |
 | `web/` | `pnpm lint`, `pnpm test`, `pnpm build` | 18 |
-| Livra | `dart analyze`, `flutter test` | 95 |
+| Livra | `dart analyze`, `flutter test` | 98 |
 
 Le [rapport de tests](docs/verification.md) donne la preuve de chaque exigence du cahier des charges.
 
@@ -234,5 +234,5 @@ Le développement se fait sur la branche `develop`. La branche `main` contient l
 
 ## Données et licences
 
-- Carte, rues et lieux : © les contributeurs d'[OpenStreetMap](https://www.openstreetmap.org/copyright), sous licence ODbL.
+- Carte, rues et lieux : © les contributeurs d'[OpenStreetMap](https://www.openstreetmap.org/copyright), sous licence ODbL. Fond de carte de Livra : [OpenFreeMap](https://openfreemap.org/), © [OpenMapTiles](https://openmaptiles.org/).
 - Police Urbanist, dans la page d'administration : [licence OFL](https://openfontlicense.org).
