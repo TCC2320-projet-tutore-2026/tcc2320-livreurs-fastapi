@@ -77,7 +77,7 @@ flutter test
 
 - `requirements.txt` est un `pip freeze` : après l'ajout d'un paquet, lancer `pip freeze > requirements.txt` avec le venv activé.
 - PostgreSQL 18 est installé sur le PC, sans Docker : `tcc2320` pour le développement, `tcc2320_test` pour les tests. Les adresses sont dans `api/.env`.
-- Depuis l'émulateur Android, l'API locale s'atteint par `http://10.0.2.2:8000`, pas par `localhost`.
+- Depuis l'émulateur Android, l'API locale s'atteint par `http://10.0.2.2:8000`, pas par `localhost`. Depuis un vrai téléphone branché en USB : `adb reverse tcp:8000 tcp:8000`, puis `http://localhost:8000` (étapes dans le README de Livra).
 - Avant de dire qu'une tâche est finie, lancer les vérifications de chaque partie modifiée.
 
 ## Décisions prises
@@ -249,7 +249,7 @@ Ne pas ajouter : accès pour clients, commerçants ou entreprises ; autre ville 
 
 ## Style
 
-Celui de `web/`, choisi par l'utilisateur. Livra a le sien, décrit par ses jetons (`lib/ui/jetons.dart`). Pas encore de logo : ne rien inventer.
+Celui de `web/`, choisi par l'utilisateur. Livra a le sien, décrit par ses jetons (`lib/ui/jetons.dart`) ; son icône reprend le logo de `lib/ui/icones.dart`, un trajet entre deux points, noir sur jaune. `web/` n'a pas encore de logo : ne rien inventer.
 
 - Fond gris clair, cartes blanches très arrondies sans ombre, pastilles pour les menus et les choix, gros chiffres, police Urbanist.
 - Vert `#138250` (foncé `#0E6A41`, moyen `#4D9F78`, pâle `#E2F1EA`), page `#F2F2F2`, encre `#16191B`, texte discret `#63686B`, alerte `#C2410C`. Les couleurs du web sont des variables au début de `web/src/styles.css`.

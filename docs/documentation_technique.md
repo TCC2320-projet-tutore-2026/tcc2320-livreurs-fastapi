@@ -126,6 +126,8 @@ flutter run -d chrome -t lib/main_admin.dart --web-port 5173 --dart-define=API_U
 
 Garder ces ports, l'API refuse les autres. Sans `API_URL`, Livra tourne avec ses propres données fictives. Le livreur se connecte avec un **numéro de téléphone**. L'administrateur est celui de l'étape 4. Le fond de carte vient d'OpenFreeMap, sans compte ni réglage.
 
+Pour l'installer sur un vrai téléphone Android, suivre « Sur un téléphone Android » dans le README de Livra.
+
 Pour lancer `flutter test`, le dossier de Livra doit avoir un chemin court, comme `C:\livra` : au-delà de 130 caractères environ, Windows empêche le paquet de la carte de préparer sa bibliothèque. Chrome n'est pas concerné.
 
 ### Étape 6. La page d'administration
