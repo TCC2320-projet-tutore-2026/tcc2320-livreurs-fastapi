@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- Android 12 et suivants montrent l'icône au lancement : cachée tant qu'il n'y a pas de logo. -->
-    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
-        <item name="android:windowBackground">@color/fond</item>
-        <item name="android:windowSplashScreenBackground">@color/fond</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
-    </style>
-</resources>
