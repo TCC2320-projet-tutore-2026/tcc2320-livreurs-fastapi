@@ -62,7 +62,7 @@ Pour relancer les tests : [documentation technique](documentation_technique.md#v
 | EF7.4 | Embouteillage comparé au détour | `test_moteur::test_exemple_du_dossier`, `test_moteur::test_traverser_l_embouteillage_peut_etre_plus_rapide` |
 | EF7.5 | Recalcul | `test_calcul::test_recalcul`, `T::test_recalculer_apres_un_ecart_un_ajout_ou_un_retrait`, « préparation » |
 | EF7.6 | Calcul sur le serveur | `test_calcul::test_calcul`, `T::test_carte_en_panne` |
-| EF8.1 | Tout est en base | `test_modeles::test_la_base_refuse`, sauvegarde et restauration ci-dessous. Hébergeur prévu : Render |
+| EF8.1 | Tout est en base | `test_modeles::test_la_base_refuse`, sauvegarde et restauration ci-dessous. Hébergeur prévu pour la base : Neon |
 | EF8.2 | Historique du livreur | `test_tournees::test_historique`, `T::test_historique_et_resume`, « suivi » |
 | EF8.3 | Le passé affine les calculs | `test_signalements::test_scenario_complet`, `test_administration::test_statistiques` (durée d'arrêt conseillée) |
 | EF9.1 | Seuils réglables | `test_administration::test_changer_un_seuil_change_la_validation` |

@@ -1,4 +1,4 @@
-# Hébergement gratuit sur Render : un service (API et carte) et sa base.
+# Hébergement gratuit : un seul service sur Render (API et carte). La base est chez Neon.
 # Étapes et limites : docs/documentation_technique.md, « Mise en ligne ».
 services:
   - type: web
@@ -8,16 +8,10 @@ services:
     region: frankfurt
     healthCheckPath: /sante
     envVars:
+      # Adresse de la base chez Neon. Elle contient un mot de passe : Render la demande
+      # à la création, elle ne s'écrit jamais ici.
       - key: DATABASE_URL
-        fromDatabase:
-          name: livra-base
-          property: connectionString
+        sync: false
       # L'offre gratuite calcule lentement : attendre la carte plus longtemps.
       - key: VALHALLA_DELAI_S
         value: "55"
-
-databases:
-  - name: livra-base
-    plan: free
-    region: frankfurt
-    postgresMajorVersion: "18"

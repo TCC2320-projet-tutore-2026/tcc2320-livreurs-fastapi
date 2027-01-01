@@ -31,7 +31,7 @@ flowchart LR
 - Le calcul se fait toujours sur le serveur. Le téléphone suit le chemin et demande un nouveau calcul si le livreur s'en écarte.
 - Les rues et les lieux de Lomé viennent d'OpenStreetMap. Valhalla et notre base partent du même fichier de carte.
 
-Le projet tourne sur un PC. Il est prêt pour l'offre gratuite de Render, où l'API et Valhalla partagent un seul service : voir [Mise en ligne](#13-mise-en-ligne-sur-render).
+Le projet tourne sur un PC. Il est prêt pour deux offres gratuites : Render, où l'API et Valhalla partagent un seul service, et Neon pour la base : voir [Mise en ligne](#13-mise-en-ligne-sur-render).
 
 ## 2. Installation
 
@@ -599,32 +599,33 @@ Elle n'invite pas d'administrateur : cela se fait dans `web/` ou par la commande
 
 ## 13. Mise en ligne sur Render
 
-Render est un hébergeur. Son offre gratuite suffit pour essayer et montrer le projet, pas pour de vrais livreurs.
+Render héberge le service, Neon la base PostgreSQL. Leurs offres gratuites suffisent pour essayer et montrer le projet, pas pour de vrais livreurs. La base gratuite de Render n'est pas utilisée : elle est supprimée après un mois, et un compte n'en a qu'une.
 
 | Fichier | Rôle |
 |---|---|
-| `render.yaml` | Dit à Render quoi créer : le service `livra-api` et la base `livra-base`, à Francfort |
+| `render.yaml` | Dit à Render quoi créer : le service `livra-api`, à Francfort |
 | `Dockerfile` | Construit le conteneur : il télécharge la carte du Togo, la prépare pour Valhalla et y ajoute l'API |
 | `demarrer.sh` | Démarre Valhalla, met la base à jour (`alembic upgrade head`), puis lance l'API |
 | `.dockerignore` | Garde hors du conteneur les secrets, les sauvegardes et les tests |
 
 Valhalla n'écoute que dans le conteneur : depuis internet, on ne joint que l'API.
 
-### Étape 1. Créer le service
+### Étape 1. Créer la base et le service
 
-1. Envoyer le code sur GitHub, dans la branche que Render va lire : `git push https://github.com/TCC2320-projet-tutore-2026/tcc2320-livreurs-fastapi.git develop:charly`. Chaque nouvel envoi remet le service à jour.
-2. Sur [render.com](https://render.com), créer un compte avec GitHub, et lui donner accès au dépôt `tcc2320-livreurs-fastapi`. Le dépôt est à l'organisation du groupe : son propriétaire devra peut-être accepter.
-3. **New > Blueprint**, choisir le dépôt et la branche `charly`, puis **Deploy Blueprint**. Vérifier avant que les deux lignes sont bien en offre gratuite (`free`).
-4. Attendre la fin de la construction. L'adresse du service s'affiche en haut de sa page. Ajoutée de `/sante`, elle doit répondre `{"api":"ok","base":"ok"}`.
+1. Sur [neon.com](https://neon.com), créer un projet avec PostgreSQL 18 et la région AWS Europe (Frankfurt), la plus proche du service. Cliquer sur **Connect**, désactiver **Connection pooling**, puis copier l'adresse. Elle contient le mot de passe : ne la mettre dans aucun fichier du dépôt ni dans un message.
+2. Envoyer le code sur GitHub, dans la branche que Render va lire : `git push https://github.com/TCC2320-projet-tutore-2026/tcc2320-livreurs-fastapi.git develop:charly`. Chaque nouvel envoi remet le service à jour.
+3. Sur [render.com](https://render.com), créer un compte avec GitHub, et lui donner accès au dépôt `tcc2320-livreurs-fastapi`. Le dépôt est à l'organisation du groupe : son propriétaire devra peut-être accepter.
+4. **New > Blueprint**, choisir le dépôt et la branche `charly`, coller l'adresse de Neon dans `DATABASE_URL`, vérifier que l'offre est bien gratuite (`free`), puis **Deploy Blueprint**.
+5. Attendre la fin de la construction. L'adresse du service s'affiche en haut de sa page. Ajoutée de `/sante`, elle doit répondre `{"api":"ok","base":"ok"}`.
 
 ### Étape 2. Remplir la base
 
-À faire une fois, depuis le PC : l'offre gratuite n'ouvre pas de terminal sur le serveur. Télécharger de nouveau la carte (section 2, étape 2), pour avoir la même que le serveur. Puis, sur la page de la base dans Render, copier **External Database URL**. Elle contient le mot de passe : ne la mettre dans aucun fichier du dépôt ni dans un message.
+À faire une fois, depuis le PC : l'offre gratuite n'ouvre pas de terminal sur le serveur. Télécharger de nouveau la carte (section 2, étape 2), pour avoir la même que le serveur. Utiliser la même adresse de Neon.
 
 ```powershell
 cd api
 # Venv activé, comme à l'étape 4 de l'installation
-$env:DATABASE_URL = "ADRESSE_COPIEE"
+$env:DATABASE_URL = 'ADRESSE_COPIEE'
 python -m app.chargement
 python -m app.administrateur
 Remove-Item Env:DATABASE_URL
@@ -652,8 +653,8 @@ Dans ses réglages, mettre le **temps de calcul** à 60 secondes : avec 15, Livr
 
 | Limite | Conséquence |
 |---|---|
-| **La base expire 30 jours après sa création**, puis est supprimée 14 jours plus tard | Faire une sauvegarde avant, ou passer la base en offre payante |
-| Aucune sauvegarde | À faire soi-même, voir ci-dessous |
+| Neon ne permet de revenir que 6 heures en arrière | Faire aussi ses propres sauvegardes, voir ci-dessous |
+| La base fonctionne environ 400 heures par mois, puis s'arrête jusqu'au mois suivant | Elle dort quand le service dort. Ne pas le garder éveillé avec un outil qui l'appelle sans arrêt |
 | Le service s'endort après 15 minutes sans visite | Le premier appel attend environ une minute, et Livra affiche alors une erreur. Ouvrir `/sante` avant une démonstration |
 | L'envoi par Gmail est bloqué | « Mot de passe oublié » et l'invitation d'un administrateur n'envoient aucun code. Un administrateur se crée avec la commande de l'étape 2 |
 | Peu de puissance | Calcul plus lent, voir ci-dessous |
@@ -671,7 +672,7 @@ Mesuré le 1er janvier 2027 sur un PC, conteneur limité comme chez Render (un d
 ### Sauvegarder la base en ligne
 
 ```powershell
-& "C:\Program Files\PostgreSQL\18\bin\pg_dump.exe" -Fc --no-owner --no-privileges -f livra.dump "ADRESSE_COPIEE"
+& "C:\Program Files\PostgreSQL\18\bin\pg_dump.exe" -Fc --no-owner --no-privileges -f livra.dump 'ADRESSE_COPIEE'
 ```
 
-Render n'accepte qu'une base gratuite à la fois. Pour repartir après 30 jours : sauvegarder, vérifier que la sauvegarde se restaure sur le PC, supprimer la base, en recréer une, puis la remplir avec `pg_restore --no-owner --no-privileges -d "NOUVELLE_ADRESSE" livra.dump`, avant de redémarrer le service. Ce fichier contient des données personnelles : ne jamais l'envoyer ni le commiter.
+Pour la restaurer, dans une base vide : `pg_restore --no-owner --no-privileges -d 'ADRESSE_DE_LA_BASE_VIDE' livra.dump`. Ce fichier contient des données personnelles : ne jamais l'envoyer ni le commiter.
