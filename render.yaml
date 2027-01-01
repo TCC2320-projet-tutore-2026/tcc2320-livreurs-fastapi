@@ -1,0 +1,23 @@
+# Hébergement gratuit sur Render : un service (API et carte) et sa base.
+# Étapes et limites : docs/documentation_technique.md, « Mise en ligne ».
+services:
+  - type: web
+    name: livra-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /sante
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: livra-base
+          property: connectionString
+      # L'offre gratuite calcule lentement : attendre la carte plus longtemps.
+      - key: VALHALLA_DELAI_S
+        value: "55"
+
+databases:
+  - name: livra-base
+    plan: free
+    region: frankfurt
+    postgresMajorVersion: "18"

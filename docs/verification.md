@@ -4,15 +4,15 @@
 
 | | |
 |---|---|
-| Exigences du cahier des charges | 38 sur 38 ont une preuve. EF8.1 et EF9.4 attendent l'hébergement pour être complètes |
+| Exigences du cahier des charges | 38 sur 38 ont une preuve. EF8.1 et EF9.4 attendent la mise en ligne pour être complètes |
 | Règles de gestion | 11 sur 11 |
-| Tests automatiques | 554 : 438 pour l'API, 98 pour Livra, 18 pour la page web. Tous réussis, à des dates différentes (voir ci-dessous) |
+| Tests automatiques | 558 : 442 pour l'API, 98 pour Livra, 18 pour la page web. Tous réussis, à des dates différentes (voir ci-dessous) |
 | Bugs trouvés pendant la validation | 3, tous corrigés |
 | Pas encore vérifié | Livra sur Android, dans la rue, et publiée avec un vrai serveur en `https` |
 
 Fait le 26 décembre 2026, sur un PC Windows 11 avec PostgreSQL 18, Valhalla 3.9.3 et la carte OpenStreetMap du Togo.
 
-**Mis à jour le 31 décembre 2026**, avec Livra comme application du livreur. Les 438 tests de l'API ont été relancés et réussis, y compris les 6 qui demandent le vrai Valhalla. N'ont pas été relancés : ceux de `web/`, dont seule une limite de réglage a changé depuis.
+**Mis à jour le 1er janvier 2027**, avec Livra comme application du livreur. Les 442 tests de l'API ont été relancés et réussis, y compris les 6 qui demandent le vrai Valhalla. N'ont pas été relancés : ceux de `web/`, dont seule une limite de réglage a changé depuis.
 
 ## Comment nous avons testé
 
@@ -62,13 +62,13 @@ Pour relancer les tests : [documentation technique](documentation_technique.md#v
 | EF7.4 | Embouteillage comparé au détour | `test_moteur::test_exemple_du_dossier`, `test_moteur::test_traverser_l_embouteillage_peut_etre_plus_rapide` |
 | EF7.5 | Recalcul | `test_calcul::test_recalcul`, `T::test_recalculer_apres_un_ecart_un_ajout_ou_un_retrait`, « préparation » |
 | EF7.6 | Calcul sur le serveur | `test_calcul::test_calcul`, `T::test_carte_en_panne` |
-| EF8.1 | Tout est en base | `test_modeles::test_la_base_refuse`, sauvegarde et restauration ci-dessous. L'hébergeur n'est pas encore choisi |
+| EF8.1 | Tout est en base | `test_modeles::test_la_base_refuse`, sauvegarde et restauration ci-dessous. Hébergeur prévu : Render |
 | EF8.2 | Historique du livreur | `test_tournees::test_historique`, `T::test_historique_et_resume`, « suivi » |
 | EF8.3 | Le passé affine les calculs | `test_signalements::test_scenario_complet`, `test_administration::test_statistiques` (durée d'arrêt conseillée) |
 | EF9.1 | Seuils réglables | `test_administration::test_changer_un_seuil_change_la_validation` |
 | EF9.2 | Suspension | `test_administration::test_suspendre_puis_reactiver`, scénario |
 | EF9.3 | Paramètres de l'algorithme | `test_calcul::test_embouteillage_et_parametres_lus_en_base`, `web/src/tests/App.test.tsx` |
-| EF9.4 | Statistiques et mises à jour | `test_administration::test_statistiques`, `test_socle::test_une_mise_a_jour_ne_perd_rien`. La publication attend l'hébergement |
+| EF9.4 | Statistiques et mises à jour | `test_administration::test_statistiques`, `test_socle::test_une_mise_a_jour_ne_perd_rien`. La publication attend la mise en ligne |
 
 ## Application Flutter (`/v1`)
 
@@ -164,7 +164,7 @@ Pendant ces calculs, les autres demandes répondent toujours en moins de 0,4 s.
 | Livra sur Android | Essayée seulement dans Chrome. À vérifier surtout : la position, le mode avion et l'écran qui reste allumé |
 | La sécurité de Livra publiée | Son journal, son refus d'un certificat inconnu et sa signature. Elle ne refuse pas encore une adresse de serveur sans `https` |
 | Une vraie tournée dans Lomé, à moto et en voiture | Il faut un téléphone Android. À vérifier surtout : la précision du GPS, la lecture au soleil, la batterie et les données mobiles consommées |
-| L'application publiée avec un vrai serveur | Il n'y a pas encore d'hébergement en `https`, et Livra n'a pas encore été construite pour être publiée |
+| L'application publiée avec un vrai serveur | Le serveur n'est pas encore en ligne, et Livra n'a pas encore été construite pour être publiée |
 | Les temps de trajet et la durée d'un arrêt | Valeurs de départ, à comparer avec de vraies tournées. La page d'administration calcule l'écart |
 | L'avis de vrais livreurs | Aucun ne l'a encore essayée |
-| Le serveur chez un hébergeur | Il n'est pas encore choisi : vitesse, sauvegarde quotidienne et envoi des emails sont à revoir |
+| Le serveur en ligne | Le conteneur prévu pour Render a été essayé sur un PC, avec les limites de l'offre gratuite ([résultats](documentation_technique.md#13-mise-en-ligne-sur-render)). Restent sa vraie vitesse, la sauvegarde et l'envoi des emails, que cette offre bloque |

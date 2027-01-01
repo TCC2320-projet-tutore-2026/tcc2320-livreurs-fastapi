@@ -55,7 +55,7 @@ L'application ne demande rien sur eux. Un livreur pourrait écrire un nom dans l
 | Les autres livreurs | Rien sur la personne. Ils voient seulement les routes écartées |
 | OpenFreeMap, qui fournit le fond de carte, hors du Togo | L'adresse Internet du téléphone et la zone de carte affichée |
 | Google (Gmail), hors du Togo | L'email du livreur et le message qui contient son code |
-| Le futur hébergeur, sans doute hors du Togo | Tout ce qui est sur le serveur |
+| Render, l'hébergeur prévu, hors du Togo (serveur à Francfort, en Allemagne) | Tout ce qui est sur le serveur. Par son réseau passent aussi les adresses demandées, qui contiennent une position dans deux cas : chercher un lieu, ou toucher une rue |
 
 Rien n'est vendu ni utilisé pour de la publicité. Valhalla tourne sur notre serveur : les positions du calcul ne sortent pas.
 
@@ -110,11 +110,11 @@ Les contrôles faits sont dans le [rapport de tests](verification.md#sécurité)
 | 14 | L'accord de la personne | Fait |
 | 16 | Garder le strict nécessaire, pas plus longtemps que nécessaire | **Partiel** : les lieux et les trajets s'effacent, mais un compte qui ne sert plus reste ouvert (voir plus bas) |
 | 18 et 35 | Informer avant de recueillir les données | Fait, sauf l'adresse du responsable, **à ajouter** avant la publication |
-| 20 | Un contrat écrit avec l'hébergeur | **À faire** au choix de l'hébergeur |
+| 20 | Un contrat écrit avec l'hébergeur | **À faire** avec Render, avant de vrais livreurs |
 | 28 à 30 | Un transfert hors du Togo demande un pays qui protège assez les données et l'information préalable de l'IPDCP, qui rend un avis ; sinon, son autorisation | **À faire**, pour l'hébergeur, Google et OpenFreeMap |
 | 39 à 48 | Accès, rectification, opposition, effacement | Fait dans l'application ou sur demande |
 | 51 | Un engagement écrit de chaque personne qui accède aux données | **À faire** : à signer par les administrateurs |
-| 52 | Protéger les données, les sauvegarder, savoir qui y a accédé | **Partiel** : la base note qui suspend ou réactive un compte, pas qui le consulte. La sauvegarde quotidienne attend l'hébergement |
+| 52 | Protéger les données, les sauvegarder, savoir qui y a accédé | **Partiel** : la base note qui suspend ou réactive un compte, pas qui le consulte. L'offre gratuite de Render ne sauvegarde rien : d'ici là, n'y mettre que des comptes d'essai |
 
 ## Décidé par le groupe
 

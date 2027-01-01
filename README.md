@@ -4,7 +4,7 @@ Livra est une application Android gratuite pour les livreurs de Lomé. Le livreu
 
 Ce dépôt contient le serveur et une page d'administration. L'application Livra est dans le dépôt [tcc2320_front_end_flutter](https://github.com/TCC2320-projet-tutore-2026/tcc2320_front_end_flutter).
 
-Projet de groupe, version 1.0.0. Tout tourne pour l'instant sur un PC : l'application n'est ni hébergée ni publiée.
+Projet de groupe, version 1.0.0. Tout tourne pour l'instant sur un PC ; la [mise en ligne sur Render](docs/documentation_technique.md#13-mise-en-ligne-sur-render) est prête, et l'application n'est pas encore publiée.
 
 <table>
 <tr>

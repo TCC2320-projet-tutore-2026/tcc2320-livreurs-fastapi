@@ -31,7 +31,7 @@ flowchart LR
 - Le calcul se fait toujours sur le serveur. Le téléphone suit le chemin et demande un nouveau calcul si le livreur s'en écarte.
 - Les rues et les lieux de Lomé viennent d'OpenStreetMap. Valhalla et notre base partent du même fichier de carte.
 
-Tout tourne pour l'instant sur un PC. L'hébergement n'est pas encore choisi.
+Le projet tourne sur un PC. Il est prêt pour l'offre gratuite de Render, où l'API et Valhalla partagent un seul service : voir [Mise en ligne](#13-mise-en-ligne-sur-render).
 
 ## 2. Installation
 
@@ -595,3 +595,83 @@ Elle n'invite pas d'administrateur : cela se fait dans `web/` ou par la commande
 | Le port 8000 est pris | Une autre API tourne déjà : l'arrêter avec `Ctrl + C` |
 | Livra n'envoie aucun code | Le compte n'a pas d'email : il s'ajoute dans « Modifier mes informations » |
 | Aucun code par email | Compte Gmail à régler dans `api/.env`, avec un mot de passe d'application |
+| En ligne, Livra dit que le serveur ne répond pas | Le service gratuit dormait : ouvrir son adresse `/sante`, attendre une minute, puis réessayer |
+
+## 13. Mise en ligne sur Render
+
+Render est un hébergeur. Son offre gratuite suffit pour essayer et montrer le projet, pas pour de vrais livreurs.
+
+| Fichier | Rôle |
+|---|---|
+| `render.yaml` | Dit à Render quoi créer : le service `livra-api` et la base `livra-base`, à Francfort |
+| `Dockerfile` | Construit le conteneur : il télécharge la carte du Togo, la prépare pour Valhalla et y ajoute l'API |
+| `demarrer.sh` | Démarre Valhalla, met la base à jour (`alembic upgrade head`), puis lance l'API |
+| `.dockerignore` | Garde hors du conteneur les secrets, les sauvegardes et les tests |
+
+Valhalla n'écoute que dans le conteneur : depuis internet, on ne joint que l'API.
+
+### Étape 1. Créer le service
+
+1. Envoyer le code sur GitHub.
+2. Sur [render.com](https://render.com), créer un compte avec GitHub, et lui donner accès au dépôt `tcc2320-livreurs`. Le dépôt est à l'organisation du groupe : son propriétaire devra peut-être accepter.
+3. **New > Blueprint**, choisir le dépôt et la branche, puis **Deploy Blueprint**. Vérifier avant que les deux lignes sont bien en offre gratuite (`free`).
+4. Attendre la fin de la construction. L'adresse du service s'affiche en haut de sa page. Ajoutée de `/sante`, elle doit répondre `{"api":"ok","base":"ok"}`.
+
+### Étape 2. Remplir la base
+
+À faire une fois, depuis le PC : l'offre gratuite n'ouvre pas de terminal sur le serveur. Télécharger de nouveau la carte (section 2, étape 2), pour avoir la même que le serveur. Puis, sur la page de la base dans Render, copier **External Database URL**. Elle contient le mot de passe : ne la mettre dans aucun fichier du dépôt ni dans un message.
+
+```powershell
+cd api
+# Venv activé, comme à l'étape 4 de l'installation
+$env:DATABASE_URL = "ADRESSE_COPIEE"
+python -m app.chargement
+python -m app.administrateur
+Remove-Item Env:DATABASE_URL
+```
+
+La dernière ligne compte : sans elle, les commandes suivantes de ce terminal continueraient d'agir sur la base en ligne.
+
+### Étape 3. Brancher Livra
+
+Depuis le dossier de Livra, téléphone branché :
+
+```powershell
+flutter run -d IDENTIFIANT --release --dart-define=ENV=prod --dart-define=API_URL=https://ADRESSE_DU_SERVICE
+```
+
+Le câble peut ensuite être retiré. L'administration se lance sur le PC, avec la même adresse :
+
+```powershell
+flutter run -d chrome -t lib/main_admin.dart --web-port 5173 --dart-define=API_URL=https://ADRESSE_DU_SERVICE
+```
+
+Dans ses réglages, mettre le **temps de calcul** à 60 secondes : avec 15, Livra abandonne les grandes tournées avant la réponse.
+
+### Ce que l'offre gratuite ne permet pas
+
+| Limite | Conséquence |
+|---|---|
+| **La base expire 30 jours après sa création**, puis est supprimée 14 jours plus tard | Faire une sauvegarde avant, ou passer la base en offre payante |
+| Aucune sauvegarde | À faire soi-même, voir ci-dessous |
+| Le service s'endort après 15 minutes sans visite | Le premier appel attend environ une minute, et Livra affiche alors une erreur. Ouvrir `/sante` avant une démonstration |
+| L'envoi par Gmail est bloqué | « Mot de passe oublié » et l'invitation d'un administrateur n'envoient aucun code. Un administrateur se crée avec la commande de l'étape 2 |
+| Peu de puissance | Calcul plus lent, voir ci-dessous |
+
+Mesuré le 1er janvier 2027 sur un PC, conteneur limité comme chez Render (un dixième de processeur, 512 Mo) et aucune rue signalée. À refaire en ligne.
+
+| Mesure | Résultat |
+|---|---|
+| Démarrage | 40 s |
+| Inscription | 0,5 s |
+| Tournée de 10, 20 et 40 colis | 3 à 5 s, 10 s, 20 à 22 s |
+| Mémoire | 293 Mo au plus |
+| Base, rues et lieux chargés | 27 Mo sur 1 Go |
+
+### Sauvegarder la base en ligne
+
+```powershell
+& "C:\Program Files\PostgreSQL\18\bin\pg_dump.exe" -Fc --no-owner --no-privileges -f livra.dump "ADRESSE_COPIEE"
+```
+
+Render n'accepte qu'une base gratuite à la fois. Pour repartir après 30 jours : sauvegarder, vérifier que la sauvegarde se restaure sur le PC, supprimer la base, en recréer une, puis la remplir avec `pg_restore --no-owner --no-privileges -d "NOUVELLE_ADRESSE" livra.dump`, avant de redémarrer le service. Ce fichier contient des données personnelles : ne jamais l'envoyer ni le commiter.

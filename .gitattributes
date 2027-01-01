@@ -1,0 +1,3 @@
+# Lus sous Linux, dans le conteneur : toujours des fins de ligne Unix.
+*.sh text eol=lf
+Dockerfile text eol=lf

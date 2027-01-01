@@ -1,0 +1,13 @@
+# Seul ce qui sert au conteneur en ligne. Jamais de secret ni de sauvegarde.
+*
+!api
+!demarrer.sh
+!valhalla/reglages.json
+**/.env
+**/.env.*
+**/*.dump
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+api/tests
