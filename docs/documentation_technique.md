@@ -612,9 +612,9 @@ Valhalla n'écoute que dans le conteneur : depuis internet, on ne joint que l'AP
 
 ### Étape 1. Créer le service
 
-1. Envoyer le code sur GitHub.
+1. Envoyer le code sur GitHub, dans la branche que Render va lire : `git push origin develop:charly`. Chaque nouvel envoi remet le service à jour.
 2. Sur [render.com](https://render.com), créer un compte avec GitHub, et lui donner accès au dépôt `tcc2320-livreurs`. Le dépôt est à l'organisation du groupe : son propriétaire devra peut-être accepter.
-3. **New > Blueprint**, choisir le dépôt et la branche, puis **Deploy Blueprint**. Vérifier avant que les deux lignes sont bien en offre gratuite (`free`).
+3. **New > Blueprint**, choisir le dépôt et la branche `charly`, puis **Deploy Blueprint**. Vérifier avant que les deux lignes sont bien en offre gratuite (`free`).
 4. Attendre la fin de la construction. L'adresse du service s'affiche en haut de sa page. Ajoutée de `/sante`, elle doit répondre `{"api":"ok","base":"ok"}`.
 
 ### Étape 2. Remplir la base
