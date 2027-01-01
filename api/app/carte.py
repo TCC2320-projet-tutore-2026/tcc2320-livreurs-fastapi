@@ -51,9 +51,10 @@ class Chemin:
 
 @lru_cache
 def _client() -> httpx.Client:
+    configuration = obtenir_configuration()
     return httpx.Client(
-        base_url=obtenir_configuration().valhalla_url,
-        timeout=httpx.Timeout(15, connect=2),
+        base_url=configuration.valhalla_url,
+        timeout=httpx.Timeout(configuration.valhalla_delai_s, connect=2),
     )
 
 

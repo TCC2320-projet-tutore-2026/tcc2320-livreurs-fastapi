@@ -32,7 +32,9 @@ DUREE_SESSION_ADMINISTRATEUR = timedelta(hours=12)
 ESSAIS_MAX = 5
 FENETRE_ESSAIS = timedelta(minutes=15)
 
-_hacheur = PasswordHasher()
+# Le minimum conseillé par l'OWASP : les valeurs par défaut demandent trois fois plus
+# de mémoire, trop pour l'hébergement gratuit. Les anciens mots de passe restent lisibles.
+_hacheur = PasswordHasher(time_cost=2, memory_cost=19 * 1024, parallelism=1)
 _porteur = HTTPBearer(
     auto_error=False, scheme_name="Livreur", description="Jeton reçu à la connexion"
 )

@@ -259,3 +259,10 @@ def test_une_mise_a_jour_ne_perd_rien(base_migree: None, alembic_config: Config)
     finally:
         command.downgrade(alembic_config, "base")
         command.upgrade(alembic_config, "head")
+
+
+@pytest.mark.parametrize("debut", ["postgres", "postgresql", "postgresql+psycopg"])
+def test_adresse_de_la_base_chez_un_hebergeur(debut: str) -> None:
+    """Render donne une adresse sans le nom du pilote."""
+    lue = Configuration(database_url=f"{debut}://u:m%40p@hote/base").database_url
+    assert lue == "postgresql+psycopg://u:m%40p@hote/base"

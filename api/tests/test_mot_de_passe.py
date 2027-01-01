@@ -13,6 +13,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.codes import CODES_PAR_HEURE, DUREE_CODE, ESSAIS_PAR_CODE
+from app.configuration import obtenir_configuration
 from app.modeles import CodeOtp, SessionLivreur
 
 EMAIL = "kossi@exemple.tg"
@@ -224,4 +225,19 @@ def test_gmail_en_panne(
         reponse = client.post("/mot-de-passe/code", json={"email": EMAIL})
     assert reponse.status_code == 204
     assert "Email non envoyé : SMTPRecipientsRefused" in caplog.text
+    assert EMAIL not in caplog.text
+
+
+def test_aucun_compte_gmail(
+    client: TestClient,
+    boite_mail: list[EmailMessage],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """L'hébergement gratuit bloque Gmail : rien ne part, et la réponse reste la même."""
+    monkeypatch.setattr(obtenir_configuration(), "gmail_adresse", "")
+    reponse = client.post("/mot-de-passe/code", json={"email": EMAIL})
+    assert reponse.status_code == 204
+    assert boite_mail == []
+    assert "aucun compte Gmail" in caplog.text
     assert EMAIL not in caplog.text

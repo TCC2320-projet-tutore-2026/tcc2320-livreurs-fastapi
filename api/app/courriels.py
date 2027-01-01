@@ -16,6 +16,9 @@ DELAI_MAX_S = 20
 def envoyer(destinataire: str, sujet: str, texte: str) -> None:
     """À lancer en tâche de fond : l'envoi est lent et son échec ne peut qu'être noté."""
     configuration = obtenir_configuration()
+    if not configuration.gmail_adresse:
+        journal.warning("Email non envoyé : aucun compte Gmail n'est réglé")
+        return
     message = EmailMessage()
     message["From"] = f"Livraisons Lomé <{configuration.gmail_adresse}>"
     message["To"] = destinataire
